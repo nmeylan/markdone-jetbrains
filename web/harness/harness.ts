@@ -266,6 +266,8 @@ const harness = {
   heavyStats: () => ({ ...heavyStats, chunks: heavyStats.chunks.slice() }),
   /** The filter applied to each Mermaid SVG <style>. */
   scopedCss,
+  /** The raw HTML block sanitizer (lazy chunk heavy/html.ts). */
+  sanitizeHtml: async (src: string, docId: string, remoteImages: boolean) => (await import('../src/heavy/html')).sanitizeHtml(src, docId, remoteImages),
   /** Windowed parse (src/windowed/): counters, and whether the boundary index is scanned to the end (idle prefetch done). */
   windowStats: () => ({ ...windowStats }),
   indexDone(): boolean {
