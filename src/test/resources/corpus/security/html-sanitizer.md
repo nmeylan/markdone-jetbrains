@@ -14,6 +14,8 @@ Each block below is one raw HTML block. The sanitizer must keep only the allowli
 
 <img src="x" onerror="window.__xss = 'img'">
 
+<img srcset="https://evil.example/x.png 2x" src="a.png">
+
 <picture><source srcset="https://evil.example/a.png 1x, https://evil.example/b.png 2x" media="(min-width: 1px)"><source srcset="dark.png 2x, other.png 3x" type="image/png"><img src="light.png" alt="pic"></picture>
 
 <a href="https://example.com/" target="_blank" rel="opener" id="a1">target link</a>
