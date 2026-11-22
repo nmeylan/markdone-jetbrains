@@ -130,6 +130,13 @@ export class EditMode {
         // The page has one undo stack, the IDE's: `u` and Ctrl-r go there.
         m.CodeMirror.commands.undo = () => this.command({ name: 'undo' });
         m.CodeMirror.commands.redo = () => this.command({ name: 'redo' });
+        // A yank also goes to the system clipboard (as `clipboard=unnamed`). The `+` register already does it.
+        const registers = m.Vim.getRegisterController();
+        const pushText = registers.pushText.bind(registers);
+        registers.pushText = (name, operator, text, linewise, blockwise) => {
+          pushText(name, operator, text, linewise, blockwise);
+          if (operator === 'yank' && name !== '_' && name !== '+') void navigator.clipboard.writeText(registers.unnamedRegister.toString()).catch(() => {});
+        };
         if (this.vimOn) this.sync();
         this.applyMappings();
       });

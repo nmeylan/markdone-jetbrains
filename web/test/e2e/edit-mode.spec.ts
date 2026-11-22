@@ -86,6 +86,19 @@ test('vim on: Normal mode keys do not type; i enters Insert mode; Escape leaves 
   expect(await page.evaluate(() => window.__harness.hostText('d1'))).toContain('AB');
 });
 
+test('vim on: a yank also writes the system clipboard', async ({ page, context, guard }) => {
+  void guard;
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'https://markdone.local' });
+  await gotoHarness(page);
+  await page.evaluate(() => window.__harness.load('d1', 'hello world\n'));
+  await settings(page, { vim: true });
+  await expect(page.locator('.cm-fat-cursor, .cm-vimMode').first()).toBeAttached({ timeout: 10_000 });
+  await page.locator('.cm-line').first().click();
+  await page.keyboard.press('Home');
+  await page.keyboard.type('yiw');
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('hello');
+});
+
 test('vim and double-click edit on: Escape in Insert mode stays in the edit; in Normal mode it ends it', async ({ page, guard }) => {
   void guard;
   await gotoHarness(page);
