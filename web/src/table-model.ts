@@ -6,13 +6,17 @@
  */
 import type { SyntaxNode } from '@lezer/common';
 
+import { type InlineHtml, inlineHtmlOf } from './html-tags';
 import type { Command, TableAction } from './protocol';
 
 export type Align = 'left' | 'center' | 'right' | '';
 
-/** A piece of rendered cell text with the classes of its inline formatting. */
-export interface Segment {
-  text: string;
+/** A piece of rendered cell text with the classes of its inline formatting, or a `<br>` line break. */
+export type Segment = { text: string; cls: string } | { br: true };
+
+/** Inline HTML of a cell: constructs by the start of their tags, and the class of the pair being read. */
+interface CellHtml {
+  tags: Map<number, InlineHtml>;
   cls: string;
 }
 
@@ -55,14 +59,15 @@ const CLASSES: Record<string, string> = {
 };
 
 /** Rendered text of an inline node range: marks removed, escapes resolved, classes kept. */
-function segments(node: SyntaxNode, text: (from: number, to: number) => string, cls: string, out: Segment[]): void {
+function segments(node: SyntaxNode, text: (from: number, to: number) => string, cls: string, out: Segment[], html: CellHtml): void {
+  const join = (a: string, b: string | undefined) => (b ? (a ? `${a} ${b}` : b) : a);
   const push = (t: string, c: string) => {
     if (!t) return;
+    c = join(c, html.cls);
     const last = out[out.length - 1];
-    if (last && last.cls === c) last.text += t;
+    if (last && !('br' in last) && last.cls === c) last.text += t;
     else out.push({ text: t, cls: c });
   };
-  const join = (a: string, b: string | undefined) => (b ? (a ? `${a} ${b}` : b) : a);
   if (node.name === 'InlineCode') {
     const marks = node.getChildren('CodeMark');
     const from = marks[0]?.to ?? node.from;
@@ -81,8 +86,16 @@ function segments(node: SyntaxNode, text: (from: number, to: number) => string, 
       push(text(child.from + 1, child.to), cls);
     } else if (child.name === 'URL') {
       push(text(child.from, child.to), join(cls, 'md-link'));
+    } else if (child.name === 'HTMLTag' && html.tags.has(child.from)) {
+      // Inline HTML (html-tags.ts): the tags are not shown.
+      const h = html.tags.get(child.from);
+      if (h?.kind === 'br') out.push({ br: true });
+      else if (h?.kind === 'anchor') {
+        if (child.from === h.open.from) out.push({ text: '', cls: join(cls, 'md-html-anchor') });
+      } else if (h && child.from === h.open.from) html.cls = h.kind === 'link' ? 'md-link' : h.kind === 'mark' ? h.cls : '';
+      else html.cls = '';
     } else {
-      segments(child, text, join(cls, CLASSES[child.name]), out);
+      segments(child, text, join(cls, CLASSES[child.name]), out, html);
     }
     pos = Math.max(pos, child.to);
   }
@@ -134,7 +147,14 @@ export function tableModel(table: SyntaxNode, text: (from: number, to: number) =
         lastPipe = true;
       } else if (c.name === 'TableCell') {
         const segs: Segment[] = [];
-        segments(c, text, '', segs);
+        const tags = new Map<number, InlineHtml>();
+        for (const h of inlineHtmlOf(c, text)) {
+          // `<img>` stays source: cells do not render images.
+          if (h.kind === 'img') continue;
+          tags.set(h.open.from, h);
+          if (h.kind !== 'br') tags.set(h.close.from, h);
+        }
+        segments(c, text, '', segs, { tags, cls: '' });
         cells.set(col, { segments: segs, pos: c.from - base, end: c.to - base });
         lastPipe = false;
       } else {

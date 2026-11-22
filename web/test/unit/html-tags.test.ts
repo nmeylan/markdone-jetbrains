@@ -1,7 +1,8 @@
-// L1: tag balance of raw HTML blocks (src/html-tags.ts), checked before the sanitizer.
+// L1: tag balance of raw HTML blocks (src/html-tags.ts), checked before the sanitizer; inline HTML patterns.
 import { describe, expect, it } from 'vitest';
 
-import { unclosedTags } from '../../src/html-tags';
+import { inlineHtmlOf, inlineHtmlPairs, unclosedTags } from '../../src/html-tags';
+import { markdownParser } from '../../src/language';
 
 describe('unclosedTags', () => {
   it('accepts closed tags and tags with an optional end tag', () => {
@@ -35,5 +36,51 @@ describe('unclosedTags', () => {
     expect(unclosedTags('<!-- <div> -->\n<b>x</b>')).toEqual([]);
     expect(unclosedTags('<b>x</b><!-- <div>')).toEqual([]);
     expect(unclosedTags('<!-- </div> --><div>')).toEqual(['div']);
+  });
+});
+
+describe('inlineHtmlPairs', () => {
+  /** Tags of `src` in order, as the parser gives them (one block). */
+  const tagsOf = (src: string) => Array.from(src.matchAll(/<[^>]*>/g), (m) => ({ from: m.index, to: m.index + m[0].length, text: m[0] }));
+  const kinds = (src: string) => inlineHtmlPairs(tagsOf(src)).map((h) => [h.kind, src.slice(h.open.from, 'close' in h ? h.close.to : h.open.to)]);
+
+  it('matches format pairs, links, anchors, <br> and <img>', () => {
+    expect(inlineHtmlPairs(tagsOf('a <kbd>Ctrl</kbd> b'))).toEqual([{ kind: 'mark', open: { from: 2, to: 7 }, close: { from: 11, to: 17 }, cls: 'md-html-kbd' }]);
+    expect(inlineHtmlPairs(tagsOf('<a href="https://x.y">x</a>'))).toEqual([{ kind: 'link', open: { from: 0, to: 22 }, close: { from: 23, to: 27 }, href: 'https://x.y' }]);
+    expect(kinds('<SUP>2</sup> <a id="top"></a> <a name=\'n.1\'></a> x<br>y<br/>z<br /> <img src="a.png" alt="a" width="10" height="20">')).toEqual([
+      ['mark', '<SUP>2</sup>'],
+      ['anchor', '<a id="top"></a>'],
+      ['anchor', "<a name='n.1'></a>"],
+      ['br', '<br>'],
+      ['br', '<br/>'],
+      ['br', '<br />'],
+      ['img', '<img src="a.png" alt="a" width="10" height="20">'],
+    ]);
+    expect(inlineHtmlPairs(tagsOf('<img src="a.png" alt="logo">'))).toMatchObject([{ kind: 'img', src: 'a.png', alt: 'logo' }]);
+  });
+
+  it('rejects nesting: only the innermost pair matches', () => {
+    expect(kinds('<b><i>x</i></b>')).toEqual([['mark', '<i>x</i>']]);
+    expect(kinds('<kbd>a<br>b</kbd>')).toEqual([['br', '<br>']]);
+  });
+
+  it('rejects extra attributes, other tags and mismatched names', () => {
+    expect(kinds('<kbd onclick="f()">x</kbd> <b style="color:red">y</b> <span>z</span> <b>q</i>')).toEqual([]);
+    expect(kinds('<a href="x" onclick="f()">x</a> <a id="x" name="y"></a> <a id="a b"></a> <a id="x">text</a>')).toEqual([]);
+    expect(kinds('<img src="a.png" onerror="f()"> <img alt="no src"> <img src=x> <br class="x"> <i/>')).toEqual([]);
+    expect(kinds('</b>x<b>')).toEqual([]);
+  });
+
+  it('does not pair tags of two blocks', () => {
+    const text = 'a <kbd>x\n\ny</kbd> b\n\n# H <sub>1\n\n<sub>2</sub>\n';
+    const blocks: string[][] = [];
+    markdownParser.parse(text).iterate({
+      enter: (ref) => {
+        if (ref.name !== 'Paragraph' && !ref.name.startsWith('ATXHeading')) return;
+        blocks.push(inlineHtmlOf(ref.node, (a, b) => text.slice(a, b)).map((h) => text.slice(h.open.from, 'close' in h ? h.close.to : h.open.to)));
+        return false;
+      },
+    });
+    expect(blocks).toEqual([[], [], [], ['<sub>2</sub>']]);
   });
 });

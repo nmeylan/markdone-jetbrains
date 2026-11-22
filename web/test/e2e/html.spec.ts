@@ -205,3 +205,64 @@ test('blocks: Ctrl/Cmd-click on a link in an HTML block sends link', async ({ pa
   expect(await sent(page, 'link')).toEqual([{ type: 'link', docId: 'd1', href: 'https://example.com/html', kind: 'external' }]);
   await expect(rendered(page, 'html link')).toHaveCount(1);
 });
+
+/** Texts of the visible markers (tags on a revealed line). */
+const markers = (page: import('@playwright/test').Page) => page.locator('.md-marker').allTextContents();
+
+test('inline: <kbd>, <br> and <a id> in a heading render as decorations; tags show on the caret line; other tags stay source', async ({ page, guard }) => {
+  void guard;
+  const text = '# Title <a id="top"></a>\n\nPress <kbd>Ctrl</kbd>+<kbd>C</kbd> now.\n\nOne<br>two\n\nA <b onclick="x()">raw</b> tag.\n\nEnd.\n';
+  await openHarness(page, text);
+  await page.evaluate((p) => window.__harness.edit({ kind: 'cursor', from: p }), text.length - 1);
+  await frames(page, 2);
+  await expect(page.locator('.md-html-kbd')).toHaveText(['Ctrl', 'C']);
+  await expect(page.locator('.cm-line', { hasText: 'Press' })).toHaveText('Press Ctrl+C now.');
+  await expect(page.locator('.md-h1 .md-html-anchor')).toHaveCount(1);
+  await expect(page.locator('.md-h1')).toHaveText('Title');
+  await expect(page.locator('.cm-line', { hasText: 'One' }).locator('span > br')).toHaveCount(1);
+  await expect(page.locator('.cm-line', { hasText: 'One' })).toHaveText('Onetwo');
+  await expect(page.locator('.md-html-source')).toHaveText(['<b onclick="x()">', '</b>']);
+  expect(await markers(page)).toEqual([]);
+  // Caret on a tag line: its tags show as markers; the content mark stays.
+  await page.evaluate((p) => window.__harness.edit({ kind: 'cursor', from: p }), text.indexOf('now'));
+  await frames(page, 2);
+  expect(await markers(page)).toEqual(['<kbd>', '</kbd>', '<kbd>', '</kbd>']);
+  await expect(page.locator('.md-html-kbd')).toHaveText(['Ctrl', 'C']);
+  await page.evaluate(() => window.__harness.edit({ kind: 'cursor', from: 2 }));
+  await frames(page, 2);
+  expect(await markers(page)).toEqual(['#', '<a id="top">', '</a>']);
+  await expect(page.locator('.md-html-anchor')).toHaveCount(0);
+  await page.evaluate((p) => window.__harness.edit({ kind: 'cursor', from: p }), text.indexOf('two'));
+  await frames(page, 2);
+  expect(await markers(page)).toEqual(['<br>']);
+  await expect(page.locator('.cm-line', { hasText: 'One' }).locator('span > br')).toHaveCount(0);
+});
+
+test('inline: decorations are bounded by the visible range, not the document', async ({ page, guard }) => {
+  void guard;
+  test.setTimeout(60_000);
+  const doc = (n: number) => Array.from({ length: n }, (_, i) => `Key <kbd>K${i}</kbd> and <sub>s</sub><br><a id="a${i}"></a> <b x="1">raw</b>\n`).join('\n');
+  const measure = async (id: string, text: string) => {
+    await page.evaluate(([d, t]) => window.__harness.load(d, t), [id, text] as const);
+    await page.evaluate(() => window.__harness.resetStats());
+    await page.evaluate((p) => window.__harness.edit({ kind: 'cursor', from: p }), Math.floor(text.length / 2));
+    await page.evaluate((p) => window.__harness.scrollTo(p), Math.floor(text.length / 2));
+    for (let i = 0; i < 5; i++) {
+      await page.mouse.wheel(0, 400);
+      await frames(page, 1);
+    }
+    await frames(page, 2);
+    const s = await page.evaluate(() => window.__harness.stats());
+    const kbd = await page.locator('.md-html-kbd').count();
+    await page.evaluate((d) => window.__harness.close(d), id);
+    return { nodes: s.maxBuildNodes, kbd };
+  };
+  await gotoHarness(page);
+  const small = await measure('small', doc(1_000));
+  const large = await measure('large', doc(50_000));
+  console.log(`small ${JSON.stringify(small)}\nlarge ${JSON.stringify(large)}`);
+  expect(small.kbd).toBeGreaterThan(0);
+  expect(large.kbd).toBeGreaterThan(0);
+  expect(large.kbd).toBeLessThan(small.kbd * 2 + 20);
+  expect(large.nodes).toBeLessThan(small.nodes * 3 + 500);
+});

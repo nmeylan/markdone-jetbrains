@@ -283,6 +283,54 @@
   .md-strike {
     text-decoration: line-through;
   }
+  /* Inline HTML (`<kbd>`…`</kbd>` etc.): the content with the class of its tag. */
+  .md-html-b,
+  .md-html-strong {
+    font-weight: 600;
+    color: var(--md-strong-fg);
+  }
+  .md-html-i,
+  .md-html-em {
+    font-style: italic;
+    color: var(--md-em-fg);
+  }
+  .md-html-u {
+    text-decoration: underline;
+  }
+  .md-html-s,
+  .md-html-del {
+    text-decoration: line-through;
+  }
+  .md-html-mark {
+    background: rgba(255, 212, 0, 0.35);
+  }
+  .md-html-small,
+  .md-html-sub,
+  .md-html-sup {
+    font-size: 0.8em;
+  }
+  .md-html-sub {
+    vertical-align: sub;
+  }
+  .md-html-sup {
+    vertical-align: super;
+  }
+  .md-html-kbd,
+  .md-html-code {
+    font-family: var(--md-font-mono);
+    font-size: 0.9em;
+    background: var(--md-code-bg);
+    border-radius: 4px;
+  }
+  .md-html-kbd {
+    border: 1px solid var(--md-border);
+    padding: 0 3px;
+  }
+  .md-html-anchor::before {
+    content: '\2693';
+    font-size: 0.7em;
+    color: var(--md-muted);
+  }
   .md-marker {
     color: var(--md-marker);
   }

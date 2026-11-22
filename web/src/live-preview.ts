@@ -18,7 +18,8 @@
  *
  * Stable classes (docs/css.md): md-h1..6, md-strong, md-em, md-strike, md-code,
  * md-link, md-marker, md-quote, md-codeblock[data-lang], md-hr, md-bullet, md-list-number,
- * md-task, md-table, md-img, md-frontmatter, md-footnote, md-html, md-html-source, md-math,
+ * md-task, md-table, md-img, md-frontmatter, md-footnote, md-html, md-html-source, md-html-<tag>,
+ * md-html-anchor, md-math,
  * md-math-block, md-mermaid, md-mermaid-error, md-drawio, md-drawio-header, md-drawio-body, md-drawio-frame,
  * md-drawio-message, md-drawio-error, md-drawio-pending, hljs-*.
  */
@@ -33,6 +34,7 @@ import { DEFAULT_PATTERN, type DrawioRef, parseDrawioRef } from './drawio-ref';
 import { Lru, hash53, heavyStats, keyOf, lazy } from './heavy/cache';
 import { CodeHighlighter, type LineRange, hljsName } from './heavy/highlight';
 import { type ImageSource, resolveImage } from './images';
+import { type InlineHtml, inlineHtmlOf } from './html-tags';
 import { pathExists, pathsChanged } from './paths';
 import type { Command } from './protocol';
 import { type TableModel, cellAt, tableActionFor, tableModel } from './table-model';
@@ -120,6 +122,30 @@ class HrWidget extends WidgetType {
   toDOM(): HTMLElement {
     const span = document.createElement('span');
     span.className = 'md-hr';
+    return span;
+  }
+}
+
+/** `<br>` in a paragraph or heading: a line break. */
+class HtmlBrWidget extends WidgetType {
+  override eq(): boolean {
+    return true;
+  }
+  toDOM(): HTMLElement {
+    const span = document.createElement('span');
+    span.appendChild(document.createElement('br'));
+    return span;
+  }
+}
+
+/** Empty `<a id>`/`<a name>`: a small anchor icon (CSS). */
+class HtmlAnchorWidget extends WidgetType {
+  override eq(): boolean {
+    return true;
+  }
+  toDOM(): HTMLElement {
+    const span = document.createElement('span');
+    span.className = 'md-html-anchor';
     return span;
   }
 }
@@ -308,6 +334,10 @@ class TableWidget extends WidgetType {
         const align = model.aligns[c];
         if (align) td.style.textAlign = align;
         for (const seg of cell.segments) {
+          if ('br' in seg) {
+            td.appendChild(document.createElement('br'));
+            continue;
+          }
           if (!seg.cls) {
             td.appendChild(document.createTextNode(seg.text));
             continue;
@@ -675,6 +705,8 @@ export function inlineCodePath(state: EditorState, node: SyntaxNode): string | n
 const hide = Decoration.replace({});
 const bullet = Decoration.replace({ widget: new BulletWidget() });
 const hr = Decoration.replace({ widget: new HrWidget() });
+const htmlBr = Decoration.replace({ widget: new HtmlBrWidget() });
+const htmlAnchor = Decoration.replace({ widget: new HtmlAnchorWidget() });
 const mark = (cls: string) => Decoration.mark({ class: cls });
 const marks = {
   Emphasis: mark('md-em'),
@@ -762,6 +794,25 @@ function buildInline(view: EditorView, code: CodeHighlighter, docChanged: boolea
   const seen = new Set<number>();
   let nodes = 0;
   const tree = syntaxTree(state);
+  // Inline HTML by parent block start, then by tag start: paired once per block per build.
+  const htmlBlocks = new Map<number, Map<number, InlineHtml>>();
+  // Pairs (by open tag start) whose content mark is added.
+  const htmlMarked = new Set<number>();
+  const inlineHtml = (tag: SyntaxNode): InlineHtml | undefined => {
+    let block = tag.parent;
+    while (block && block.name !== 'Paragraph' && headingLevel(block.name) === 0) block = block.parent;
+    if (!block) return undefined;
+    let tags = htmlBlocks.get(block.from);
+    if (!tags) {
+      tags = new Map();
+      for (const h of inlineHtmlOf(block, (a, b) => state.doc.sliceString(a, b))) {
+        tags.set(h.open.from, h);
+        if ('close' in h) tags.set(h.close.from, h);
+      }
+      htmlBlocks.set(block.from, tags);
+    }
+    return tags.get(tag.from);
+  };
   for (const { from: vFrom, to: vTo } of view.visibleRanges) {
     tree.iterate({
       from: vFrom,
@@ -943,12 +994,20 @@ function buildInline(view: EditorView, code: CodeHighlighter, docChanged: boolea
           case 'FrontMatterMark':
             out.push(marks.marker.range(from, to));
             return;
+          case 'HTMLTag': {
+            const h = inlineHtml(ref.node);
+            if (h) {
+              inlineHtmlDecorations(state, reveal, h, from, htmlMarked, out);
+              return false;
+            }
+            if (to > from) out.push(marks.html.range(from, to));
+            return false;
+          }
           case 'HTMLBlock':
-          case 'HTMLTag':
           case 'Comment':
           case 'CommentBlock':
           case 'ProcessingInstructionBlock':
-            // Raw HTML: always source text, never rendered.
+            // Raw HTML shown as source text (an HTML block is rendered by the block field).
             if (to > from) out.push(marks.html.range(from, to));
             return false;
         }
@@ -960,6 +1019,46 @@ function buildInline(view: EditorView, code: CodeHighlighter, docChanged: boolea
   stats.lastBuildNodes = nodes;
   stats.maxBuildNodes = Math.max(stats.maxBuildNodes, nodes);
   return Decoration.set(out, true);
+}
+
+/**
+ * Decorations of the inline HTML construct `h` for its tag at `from`. Tags follow the reveal rule of
+ * their own line, as markers; the content mark of a pair stays (added once, `marked`). A widget
+ * never replaces a line break.
+ */
+function inlineHtmlDecorations(state: EditorState, reveal: Reveal, h: InlineHtml, from: number, marked: Set<number>, out: Range<Decoration>[]): void {
+  const oneLine = (a: number, b: number) => state.doc.lineAt(a).to >= b;
+  switch (h.kind) {
+    case 'br':
+    case 'img': {
+      const { from: a, to: b } = h.open;
+      if (reveal.at(a) || !oneLine(a, b)) marker(reveal, a, b, out);
+      else if (h.kind === 'br') out.push(htmlBr.range(a, b));
+      else out.push(Decoration.replace({ widget: new ImageWidget(imageSource(state.facet(docIdFacet), h.src), h.alt) }).range(a, b));
+      return;
+    }
+    case 'anchor': {
+      // Both tags with the open tag.
+      if (from !== h.open.from) return;
+      if (reveal.at(from) || !oneLine(from, h.close.to)) {
+        marker(reveal, h.open.from, h.open.to, out);
+        marker(reveal, h.close.from, h.close.to, out);
+      } else {
+        out.push(htmlAnchor.range(from, h.close.to));
+      }
+      return;
+    }
+    case 'mark':
+    case 'link': {
+      const tag = from === h.open.from ? h.open : h.close;
+      marker(reveal, tag.from, tag.to, out);
+      if (marked.has(h.open.from) || h.open.to >= h.close.from) return;
+      marked.add(h.open.from);
+      const deco = h.kind === 'mark' ? markOf(h.cls) : Decoration.mark({ class: 'md-link', attributes: { 'data-href': h.href } });
+      out.push(deco.range(h.open.to, h.close.from));
+      return;
+    }
+  }
 }
 
 function linkDecorations(reveal: Reveal, link: SyntaxNode, out: Range<Decoration>[]): void {

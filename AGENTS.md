@@ -68,7 +68,7 @@ are built only for visible ranges (PLAN.md §6.4). Widgets use DOM APIs and `tex
 block output is inserted only as the `DocumentFragment` returned by DOMPurify
 (`RETURN_DOM_FRAGMENT`) with the allowlist in `web/src/heavy/html.ts` (per-tag attributes), every
 `src`/`srcset` through `resolveImage`, `a` replaced by `span.md-link[data-href]`, `id` and `name`
-removed. Inline HTML is rendered only as decorations from fixed patterns (`nmey/HTML.md` §3.2),
+removed. Inline HTML is rendered only as decorations from fixed patterns (`web/src/html-tags.ts`),
 never as DOM from HTML. Libraries that build DOM with DOM APIs (KaTeX `render` with
 `trust: false`) are allowed.
 

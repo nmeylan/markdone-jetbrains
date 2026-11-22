@@ -172,6 +172,8 @@ markers are visible (class `md-marker`); on other lines they are hidden or repla
 | `.md-footnote` | Inline | Footnote references and labels |
 | `.md-html` | Widget | A rendered HTML block (sanitized: allowlisted tags and attributes only; links are `span.md-link[data-href]`; an image that is not loaded is `.md-img-placeholder`) |
 | `.md-html-source` | Inline | Raw HTML, shown as text; also on an `.md-html` block shown as its source |
+| `.md-html-<tag>` | Inline | Content of an inline HTML pair in a paragraph, heading or table cell: `<tag>` is `kbd`, `sub`, `sup`, `b`, `strong`, `i`, `em`, `u`, `s`, `del`, `mark`, `small` or `code` (`.md-html-kbd`). The tags are hidden like Markdown markers. An inline `<a href>` is `.md-link[data-href]` |
+| `.md-html-anchor` | Widget | An empty `<a id>` or `<a name>` in a paragraph, heading or table cell: a small anchor icon (`::before`) |
 | `.md-math` | Widget | A rendered formula (KaTeX). Inline formulas (`$…$`, `$$…$$` in a paragraph) are a clipped box of at most 6em height and the column width |
 | `.md-math-block` | Widget | A `$$` block (display formula); it also has `.md-math`. It is at most 30em high; a formula that is higher is clipped |
 | `.md-math-source` | Widget | A formula shown as its source (longer than 8 000 characters, or KaTeX failed); with `.md-math` |
