@@ -197,19 +197,28 @@ test('typing latency with heavy blocks on screen: math-heavy, mermaid-heavy, cod
 /*
  * htmlBuilds: HTML block widgets built (sanitizer calls) from open to the end of 50 keystrokes
  * between 300 HTML blocks. Only the blocks near the viewport are built, and typing in prose
- * does not build them again.
+ * does not build them again (same count before and after the keystrokes).
  */
 test('HTML blocks: widget builds while opening and typing among 300 blocks (htmlBuilds)', async ({ page, guard }) => {
   void guard;
   test.setTimeout(120_000);
   const blocks = 300;
   const text = Array.from({ length: blocks }, (_, i) => `## Section ${i}\n\nText ${i} with <kbd>K</kbd> inline html.\n\n<div align="center">\n  <b>block ${i}</b>\n</div>\n`).join('\n');
-  const ready = () => page.waitForFunction(() => document.querySelectorAll('.md-html:not(.md-html-source)').length > 0, null, { timeout: 30_000 }).then(() => undefined);
+  let beforeTyping = -1;
+  const ready = async () => {
+    await page.waitForFunction(() => document.querySelectorAll('.md-html:not(.md-html-source)').length > 0, null, { timeout: 30_000 });
+    await frames(page, 2);
+    // As typing() does next: the full parse of the viewport can build one more block.
+    await page.evaluate(() => window.__harness.forceViewport());
+    await frames(page, 2);
+    beforeTyping = (await page.evaluate(() => window.__harness.heavyStats())).htmlBuilds;
+  };
   const h = await typing(page, text, text.indexOf('Text 150 '), ready);
   const builds = (await page.evaluate(() => window.__harness.heavyStats())).htmlBuilds;
-  console.log(`html blocks: ${builds} widget builds for ${blocks} blocks; typing ${JSON.stringify(h)}`);
+  console.log(`html blocks: ${builds} widget builds for ${blocks} blocks (${beforeTyping} before typing); typing ${JSON.stringify(h)}`);
   expect(builds).toBeGreaterThan(0);
   expect(builds).toBeLessThan(blocks / 2);
+  expect(builds, 'no widget build during the keystrokes').toBe(beforeTyping);
   mergeReport('perf.json', { htmlBuilds: builds });
 });
 

@@ -137,8 +137,8 @@ Findings for the next steps:
     `styles/html-blocks.md`); `decoration work per update does not grow with the document
     (medium vs huge)` (unchanged).
 - L2/L6 (`perf.spec.ts`): `HTML blocks: widget builds while opening and typing among 300 blocks
-  (htmlBuilds)`: 17 builds for 300 blocks (the blocks near the viewport only; none during the
-  50 keystrokes). `htmlBuilds` is in `perf-budget.json` without a target.
+  (htmlBuilds)`: 17 builds for 300 blocks (the blocks near the viewport only). The test expects
+  the same count before and after the 50 keystrokes (no build while typing). `htmlBuilds` is in `perf-budget.json` without a target.
 - L4: `protocol.test.ts` `raw HTML setting (protocol v2.8, protocol/fixtures/messages/html.json)`;
   `SharedBrowserServiceTest.testSettingsMessageHasTheHtmlField`; `MdSettingsTest.testHtmlSetting`.
 - L5 (`scripts/e2e.sh`, both JCEF modes): `t28i_readmeWithHtml`: `html/README.md` with a
@@ -160,8 +160,10 @@ Findings for the next steps:
 
 It fails in a full `scripts/e2e.sh` run and passes alone. Minimal repro: `E2E_TESTS='t02|t28e'`
 (any earlier Edit-mode use) fails with `Timeout after 10000 ms: large-file banner`; `t28c|t28e`
-passes. The same `t02|t28e` run on `master` (`e8426ae`, a worktree) fails the same way. Not
-fixed in this step.
+passes. The same `t02|t28e` run on `master` (`e8426ae`, a worktree) fails the same way.
+Deleted in `632aaba` (user decision), with the helpers only it used: `banners()`,
+`LARGE_LIMIT_FILE` and its project file `m5/large-limit.md`, the Driver interface
+`EditorNotificationPanel` and `MdSettings.setLargeFileLimitMb` in `Remote.kt`.
 
 ### Screenshot baselines
 
