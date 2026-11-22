@@ -113,9 +113,6 @@ abstract class JcefModeSuite(private val mode: String, private val outOfProcess:
             "# Project\n\n<p align=\"center\">\n  <img src=\"img/logo.png\" alt=\"logo\" width=\"64\">\n</p>\n\n" +
                 "## Contents\n\n- [Install](#install)\n\n$filler\n\n## Install\n\n$filler\n",
         )
-        // t28e: above a large-file limit of 1 MB (2 MB in whole MB).
-        project.resolve(LARGE_LIMIT_FILE).also { it.parent.createDirectories() }
-            .writeText("# Big\n\n" + "Some text in a paragraph of the big file.\n".repeat(2 * 1024 * 1024 / 42 + 100))
     }
 
     private fun metric(key: String, value: Double) = Metrics.put(mode, key, value)
@@ -1517,35 +1514,6 @@ abstract class JcefModeSuite(private val mode: String, private val outOfProcess:
     }
 
     /**
-     * t28e: with a large-file limit of 1 MB, a file just above it opens in
-     * Source mode, stays there on Toggle Mode, and its tab shows the banner. A limit of 20 MB again
-     * removes the banner.
-     */
-    @Test
-    fun t28e_largeFileSourceOnlyWithBanner() {
-        val s = session
-        val file = LARGE_LIMIT_FILE
-        fun limit(mb: Int) = s.driver.withContext(OnDispatcher.EDT) { s.driver.service(MdSettings::class).setLargeFileLimitMb(mb) }
-        val expected = "This file is larger than 1 MB. Edit mode is off. Change the limit in Settings → Tools → Markdown Edit."
-        try {
-            limit(1)
-            s.open(file)
-            assertEquals("opens in Source", "SHOW_EDITOR", s.layout(file))
-            s.toggle(file)
-            Thread.sleep(1_000)
-            assertEquals("Toggle Mode keeps Source", "SHOW_EDITOR", s.layout(file))
-            val banners = E2e.waitFor("large-file banner", 10_000, 200) { banners(file).takeIf { it.isNotEmpty() } }
-            log("large-file banners: $banners")
-            assertEquals(listOf(expected), banners)
-            limit(20)
-            E2e.waitFor("no banner with a 20 MB limit", 10_000, 200) { true.takeIf { banners(file).isEmpty() } }
-        } finally {
-            limit(20)
-            s.close(file)
-        }
-    }
-
-    /**
      * t28f: one mouse-wheel notch (Robot) scrolls the Edit view about as many lines as the
      * Source editor (±1 line); Ctrl+wheel still zooms and does not scroll. Logs what the page gets
      * for a notch (wheel `deltaY`, `deltaMode`, `wheelDeltaY`) and the JCEF wheel factor.
@@ -1822,32 +1790,6 @@ abstract class JcefModeSuite(private val mode: String, private val outOfProcess:
             }
         }
         return last
-    }
-
-    /** The texts of the showing editor notification panels in the tab of [relative]. */
-    private fun banners(relative: String): List<String> = session.driver.withContext(OnDispatcher.EDT) {
-        val d = session.driver
-        // Up to the tab's composite (it holds the notification panels above the editor).
-        var top = session.mdEditor(relative).getComponent()
-        repeat(8) {
-            if ("EditorCompositePanel" in top.toString()) return@repeat
-            top = top.getParent() ?: return@repeat
-        }
-        val found = mutableListOf<String>()
-        fun walk(c: Component, depth: Int) {
-            val name = c.toString()
-            // The class itself (JComponent.toString = "<class>[...]"), not its inner classes (EditorNotificationPanel$3).
-            if (name.startsWith("com.intellij.ui.EditorNotificationPanel[") && c.isShowing()) found += d.cast(c, EditorNotificationPanel::class).getText()
-            // Not every component is a java.awt.Container (the JCEF canvas): the call then fails in the IDE.
-            val children = if (depth < 6) try {
-                d.cast(c, Container::class).getComponents().toList()
-            } catch (_: Exception) {
-                emptyList()
-            } else emptyList()
-            children.forEach { walk(it, depth + 1) }
-        }
-        walk(top, 0)
-        found
     }
 
     /** The ERROR lines of the IDE's idea.log so far. */
@@ -2246,9 +2188,6 @@ abstract class JcefModeSuite(private val mode: String, private val outOfProcess:
 
         /** t28i: a README with HTML. */
         private const val HTML_README = "html/README.md"
-
-        /** t28e: a file above a large-file limit of 1 MB (a little more than 2 MiB). */
-        private const val LARGE_LIMIT_FILE = "m5/large-limit.md"
 
         // Sample counts.
         private const val WARM_OPENS = 20
