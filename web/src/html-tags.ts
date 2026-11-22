@@ -81,7 +81,7 @@ type Parsed =
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 
 /** `value` with the named entities `&amp; &lt; &gt; &quot; &apos;` and numeric entities decoded (others stay). */
-function decodeEntities(value: string): string {
+export function decodeEntities(value: string): string {
   return value.replace(/&(?:#(\d+)|#[xX]([0-9a-fA-F]+)|([a-zA-Z]+));/g, (m, dec?: string, hex?: string, name?: string) => {
     if (name !== undefined) return ENTITIES[name] ?? m;
     const code = dec !== undefined ? Number(dec) : parseInt(hex ?? '', 16);

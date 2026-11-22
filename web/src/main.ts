@@ -105,7 +105,7 @@ export function afterNextPaint(): Promise<void> {
 /** `#id`: scrolls to its target in the page (the caret does not move); else sends `link`. */
 function followLink(view: EditorView, href: string): void {
   if (href.startsWith('#')) {
-    const pos = findAnchor(view.state.doc.toString(), href.slice(1));
+    const pos = findAnchor(view.state.doc, href.slice(1));
     if (pos !== null) view.dispatch({ effects: EditorView.scrollIntoView(pos, { y: 'start' }) });
     return;
   }
