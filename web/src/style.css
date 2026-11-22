@@ -448,9 +448,13 @@
   .md-html.md-html-source {
     white-space: pre-wrap;
   }
-  /* The `height` attribute is removed when `width` is set, so the aspect is kept. */
+  /*
+   * The `height` attribute is removed when `width` is set, so the aspect is kept. A `height` alone
+   * stays: a wide image shrunk to the column keeps that height and is fitted inside its box.
+   */
   .md-html img {
     max-width: 100%;
+    object-fit: contain;
   }
   .md-drawio {
     display: block;

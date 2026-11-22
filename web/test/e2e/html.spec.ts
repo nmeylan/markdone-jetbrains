@@ -158,6 +158,12 @@ test('blocks: html-blocks.md renders div/p align, img, quote and list blocks; a 
   }));
   expect(box.float).toBe('right');
   expect(box.widget).toBeGreaterThanOrEqual(box.img);
+  // `height` alone stays: in a column narrower than the image, it keeps the height and is fitted (16x16 logo, 100 px high).
+  const tall = page.locator('.md-html img[alt="height only"]');
+  await expect.poll(() => tall.evaluate((e) => (e as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await tall.evaluate((e) => ((e.closest('.md-html') as HTMLElement).style.width = '40px'));
+  const fit = await tall.evaluate((e) => ({ width: e.getBoundingClientRect().width, height: e.getBoundingClientRect().height, objectFit: getComputedStyle(e).objectFit }));
+  expect(fit).toEqual({ width: 40, height: 100, objectFit: 'contain' });
 });
 
 test('blocks: a click on a summary toggles its details and the block stays rendered', async ({ page, guard }) => {

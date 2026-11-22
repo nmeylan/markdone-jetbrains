@@ -58,6 +58,16 @@ const cache = new Lru<DocumentFragment | null>(500, 1 << 20);
 
 /** The sanitized block as a fragment to insert, or null to show the source. */
 export function sanitizeHtml(src: string, docId: string, remoteImages: boolean): DocumentFragment | null {
+  const frag = cached(src, docId, remoteImages);
+  return frag && (frag.cloneNode(true) as DocumentFragment);
+}
+
+/** True when `sanitizeHtml` returns a fragment for the block (no clone). */
+export function rendersHtml(src: string, docId: string, remoteImages: boolean): boolean {
+  return cached(src, docId, remoteImages) !== null;
+}
+
+function cached(src: string, docId: string, remoteImages: boolean): DocumentFragment | null {
   if (src.length > MAX_SOURCE) return null;
   const key = `${remoteImages ? 1 : 0}${docId}\n${keyOf(src)}`;
   let frag = cache.get(key);
@@ -65,7 +75,7 @@ export function sanitizeHtml(src: string, docId: string, remoteImages: boolean):
     frag = unclosedTags(src).length > 0 ? null : sanitize(src, docId, remoteImages);
     cache.set(key, frag, src.length);
   }
-  return frag && (frag.cloneNode(true) as DocumentFragment);
+  return frag;
 }
 
 function sanitize(src: string, docId: string, remoteImages: boolean): DocumentFragment | null {

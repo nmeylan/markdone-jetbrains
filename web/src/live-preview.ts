@@ -1113,7 +1113,7 @@ function blockWidget(state: EditorState, node: SyntaxNode): Decoration | null {
     const src = blockText(state, node, node.from, node.to);
     const docId = state.facet(docIdFacet);
     // Sanitizer loaded and the block refused: the source, as other raw HTML.
-    if (htmlModule && htmlModule.sanitizeHtml(src, docId, remoteImages) === null) return null;
+    if (htmlModule && !htmlModule.rendersHtml(src, docId, remoteImages)) return null;
     return Decoration.replace({ widget: new HtmlWidget(src, docId, remoteImages), block: true });
   }
   if (node.name === 'BlockMath') {

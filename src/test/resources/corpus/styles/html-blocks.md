@@ -38,4 +38,6 @@ Hidden **markdown**.
 
 <p><a href="https://example.com/html">html link</a></p>
 
+<p><img src="./logo.png" alt="height only" height="100"></p>
+
 end
