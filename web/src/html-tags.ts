@@ -78,13 +78,24 @@ type Parsed =
   | { kind: 'br' }
   | { kind: 'img'; src: string; alt: string };
 
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+
+/** `value` with the named entities `&amp; &lt; &gt; &quot; &apos;` and numeric entities decoded (others stay). */
+function decodeEntities(value: string): string {
+  return value.replace(/&(?:#(\d+)|#[xX]([0-9a-fA-F]+)|([a-zA-Z]+));/g, (m, dec?: string, hex?: string, name?: string) => {
+    if (name !== undefined) return ENTITIES[name] ?? m;
+    const code = dec !== undefined ? Number(dec) : parseInt(hex ?? '', 16);
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : m;
+  });
+}
+
 /** Attributes of a tag; `null` when a name occurs twice. */
 function attrs(src: string): Map<string, string> | null {
   const out = new Map<string, string>();
   for (const m of src.matchAll(ATTR)) {
     const name = (m[1] ?? '').toLowerCase();
     if (out.has(name)) return null;
-    out.set(name, m[2] ?? m[3] ?? '');
+    out.set(name, decodeEntities(m[2] ?? m[3] ?? ''));
   }
   return out;
 }

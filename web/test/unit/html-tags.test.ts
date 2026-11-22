@@ -59,6 +59,13 @@ describe('inlineHtmlPairs', () => {
     expect(inlineHtmlPairs(tagsOf('<img src="a.png" alt="logo">'))).toMatchObject([{ kind: 'img', src: 'a.png', alt: 'logo' }]);
   });
 
+  it('decodes entities in href, src and alt', () => {
+    expect(inlineHtmlPairs(tagsOf('<a href="https://x.y/?a=1&amp;b=2&#x26;c=&#51;">x</a>'))).toMatchObject([{ kind: 'link', href: 'https://x.y/?a=1&b=2&c=3' }]);
+    expect(inlineHtmlPairs(tagsOf('<img src="a&amp;b.png" alt="&lt;&quot;x&quot;&gt; &#39;y&apos; &nbsp;">'))).toMatchObject([
+      { kind: 'img', src: 'a&b.png', alt: '<"x"> \'y\' &nbsp;' },
+    ]);
+  });
+
   it('rejects nesting: only the innermost pair matches', () => {
     expect(kinds('<b><i>x</i></b>')).toEqual([['mark', '<i>x</i>']]);
     expect(kinds('<kbd>a<br>b</kbd>')).toEqual([['br', '<br>']]);

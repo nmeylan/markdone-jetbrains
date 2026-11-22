@@ -211,23 +211,25 @@ const markers = (page: import('@playwright/test').Page) => page.locator('.md-mar
 
 test('inline: <kbd>, <br> and <a id> in a heading render as decorations; tags show on the caret line; other tags stay source', async ({ page, guard }) => {
   void guard;
-  const text = '# Title <a id="top"></a>\n\nPress <kbd>Ctrl</kbd>+<kbd>C</kbd> now.\n\nOne<br>two\n\nA <b onclick="x()">raw</b> tag.\n\nEnd.\n';
+  const text = '# Title <a id="top"></a>\n\nPress <kbd>Ctrl</kbd>+<kbd>C</kbd> now.\n\nOne<br>two\n\nA <b onclick="x()">raw</b> tag.\n\nSee <a href="x.md">doc link</a>.\n\nA <kbd>Setext</kbd> heading\n---\n\nEnd.\n';
   await openHarness(page, text);
   await page.evaluate((p) => window.__harness.edit({ kind: 'cursor', from: p }), text.length - 1);
   await frames(page, 2);
-  await expect(page.locator('.md-html-kbd')).toHaveText(['Ctrl', 'C']);
+  await expect(page.locator('.cm-line', { hasText: 'Press' }).locator('.md-html-kbd')).toHaveText(['Ctrl', 'C']);
   await expect(page.locator('.cm-line', { hasText: 'Press' })).toHaveText('Press Ctrl+C now.');
   await expect(page.locator('.md-h1 .md-html-anchor')).toHaveCount(1);
   await expect(page.locator('.md-h1')).toHaveText('Title');
   await expect(page.locator('.cm-line', { hasText: 'One' }).locator('span > br')).toHaveCount(1);
   await expect(page.locator('.cm-line', { hasText: 'One' })).toHaveText('Onetwo');
   await expect(page.locator('.md-html-source')).toHaveText(['<b onclick="x()">', '</b>']);
+  await expect(page.locator('.md-link[data-href="x.md"]')).toHaveText('doc link');
+  await expect(page.locator('.md-h2 .md-html-kbd')).toHaveText('Setext');
   expect(await markers(page)).toEqual([]);
   // Caret on a tag line: its tags show as markers; the content mark stays.
   await page.evaluate((p) => window.__harness.edit({ kind: 'cursor', from: p }), text.indexOf('now'));
   await frames(page, 2);
   expect(await markers(page)).toEqual(['<kbd>', '</kbd>', '<kbd>', '</kbd>']);
-  await expect(page.locator('.md-html-kbd')).toHaveText(['Ctrl', 'C']);
+  await expect(page.locator('.cm-line', { hasText: 'Press' }).locator('.md-html-kbd')).toHaveText(['Ctrl', 'C']);
   await page.evaluate(() => window.__harness.edit({ kind: 'cursor', from: 2 }));
   await frames(page, 2);
   expect(await markers(page)).toEqual(['#', '<a id="top">', '</a>']);
