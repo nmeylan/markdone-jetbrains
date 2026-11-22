@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.3 - 2026-11-22
 
 - Render raw HTML through an allowlist sanitizer; it is never executed.
 - "Render HTML" setting (on by default).
