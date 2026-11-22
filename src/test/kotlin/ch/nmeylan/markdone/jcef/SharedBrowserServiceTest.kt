@@ -446,7 +446,7 @@ class SharedBrowserServiceTest : BasePlatformTestCase() {
         page.ready()
         val settings = page.sent.single { it["type"].asString == "settings" }
         assertTrue(settings["remoteImages"].asBoolean)
-        assertEquals(setOf("type", "remoteImages", "math", "mermaid", "highlight", "softBreaks", "drawio", "drawioPattern", "style", "doubleClickEdit", "vim", "vimrc", "colorTheme"), settings.keySet())
+        assertEquals(setOf("type", "remoteImages", "math", "mermaid", "highlight", "softBreaks", "drawio", "drawioPattern", "html", "style", "doubleClickEdit", "vim", "vimrc", "colorTheme"), settings.keySet())
         assertEquals(listOf("theme", "open", "settings", "css"), page.sentTypes())
     }
 
@@ -497,7 +497,7 @@ class SharedBrowserServiceTest : BasePlatformTestCase() {
         val (page, _) = openedPageWithReadyMessages(editor("a.md"))
         val first = page.sent.single { it["type"].asString == "settings" }
         assertEquals(
-            com.google.gson.JsonParser.parseString("""{"type":"settings","remoteImages":false,"math":true,"mermaid":true,"highlight":true,"softBreaks":true,"drawio":true,"drawioPattern":"drawio:{path}#{page}","style":"default","doubleClickEdit":false,"vim":false,"vimrc":[],"colorTheme":"ide"}"""),
+            com.google.gson.JsonParser.parseString("""{"type":"settings","remoteImages":false,"math":true,"mermaid":true,"highlight":true,"softBreaks":true,"drawio":true,"drawioPattern":"drawio:{path}#{page}","html":true,"style":"default","doubleClickEdit":false,"vim":false,"vimrc":[],"colorTheme":"ide"}"""),
             first,
         )
         page.sent.clear()
@@ -507,13 +507,23 @@ class SharedBrowserServiceTest : BasePlatformTestCase() {
         val sent = page.sent.filter { it["type"].asString == "settings" }
         assertEquals(2, sent.size)
         assertEquals(
-            com.google.gson.JsonParser.parseString("""{"type":"settings","remoteImages":false,"math":false,"mermaid":true,"highlight":true,"softBreaks":true,"drawio":true,"drawioPattern":"drawio:{path}#{page}","style":"compact","doubleClickEdit":false,"vim":false,"vimrc":[],"colorTheme":"ide"}"""),
+            com.google.gson.JsonParser.parseString("""{"type":"settings","remoteImages":false,"math":false,"mermaid":true,"highlight":true,"softBreaks":true,"drawio":true,"drawioPattern":"drawio:{path}#{page}","html":true,"style":"compact","doubleClickEdit":false,"vim":false,"vimrc":[],"colorTheme":"ide"}"""),
             sent.last(),
         )
         assertTrue("No theme: the zoom did not change", page.sent.none { it["type"].asString == "theme" })
         page.sent.clear()
         service.settingsChanged()
         assertTrue("Identical settings are not sent again", page.sent.none { it["type"].asString == "settings" })
+    }
+
+    /** Protocol 2.8: `settings.html` is on by default (fixture `protocol/fixtures/messages/html.json`) and follows the setting. */
+    fun testSettingsMessageHasTheHtmlField() {
+        val fixture = com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(java.nio.file.Path.of("protocol/fixtures/messages/html.json"))).asJsonObject
+        val (page, _) = openedPageWithReadyMessages(editor("a.md"))
+        assertEquals(fixture["settings"], page.sent.single { it["type"].asString == "settings" })
+        page.sent.clear()
+        ch.nmeylan.markdone.settings.MdSettings.getInstance().html = false
+        assertFalse(page.sent.single { it["type"].asString == "settings" }["html"].asBoolean)
     }
 
     /** Zoom commands: the setting changes in steps of 0.1 within 0.5..3.0 and every page gets `theme`. */

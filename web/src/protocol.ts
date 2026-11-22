@@ -1,4 +1,4 @@
-// IDE <-> page messages, protocol version 2.7 (protocol/PROTOCOL.md).
+// IDE <-> page messages, protocol version 2.8 (protocol/PROTOCOL.md).
 import { MAX_PATTERN_LENGTH } from './drawio-ref';
 import { MAX_PATHS, MAX_PATH_LENGTH } from './paths';
 
@@ -29,7 +29,7 @@ export type IdeMessage =
   | { type: 'paths'; docId: string; exist: string[]; missing: string[] }
   | { type: 'theme'; dark: boolean; fontFamily: string; fontSizePx: number; zoom: number }
   | { type: 'css'; global: string; project: string | null }
-  | { type: 'settings'; remoteImages: boolean; math: boolean; mermaid: boolean; highlight: boolean; softBreaks: boolean; drawio: boolean; drawioPattern: string; style: MdStyle; doubleClickEdit: boolean; vim: boolean; vimrc: VimMapping[]; colorTheme: MdColorTheme }
+  | { type: 'settings'; remoteImages: boolean; math: boolean; mermaid: boolean; highlight: boolean; softBreaks: boolean; drawio: boolean; drawioPattern: string; html: boolean; style: MdStyle; doubleClickEdit: boolean; vim: boolean; vimrc: VimMapping[]; colorTheme: MdColorTheme }
   | { type: 'fileChanged'; docId: string; path: string };
 
 /** A key mapping for the page's Vim (from the user's .ideavimrc). */
@@ -124,7 +124,7 @@ const FIELDS: Record<IdeMessage['type'], Record<string, FieldKind>> = {
   fileChanged: { docId: 'string', path: 'filePath' },
   theme: { dark: 'boolean', fontFamily: 'string', fontSizePx: 'number', zoom: 'number' },
   css: { global: 'string', project: 'string|null' },
-  settings: { remoteImages: 'boolean', math: 'boolean', mermaid: 'boolean', highlight: 'boolean', softBreaks: 'boolean', drawio: 'boolean', drawioPattern: 'pattern', style: 'style', doubleClickEdit: 'boolean', vim: 'boolean', vimrc: 'mappings', colorTheme: 'colorTheme' },
+  settings: { remoteImages: 'boolean', math: 'boolean', mermaid: 'boolean', highlight: 'boolean', softBreaks: 'boolean', drawio: 'boolean', drawioPattern: 'pattern', html: 'boolean', style: 'style', doubleClickEdit: 'boolean', vim: 'boolean', vimrc: 'mappings', colorTheme: 'colorTheme' },
 };
 
 /** Longest path of a `fileChanged` (the longest draw.io reference of the page is 1000 characters). */

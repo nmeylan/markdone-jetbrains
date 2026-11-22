@@ -119,9 +119,9 @@ function parseAligns(line: string): Align[] {
 
 /**
  * Model of the Lezer `Table` node `table`. `text(from, to)` reads the document. Positions in the
- * model are relative to `table.from`.
+ * model are relative to `table.from`. `html` false: inline HTML shows as source.
  */
-export function tableModel(table: SyntaxNode, text: (from: number, to: number) => string): TableModel {
+export function tableModel(table: SyntaxNode, text: (from: number, to: number) => string, html = true): TableModel {
   const base = table.from;
   const rows: RowModel[] = [];
   let aligns: Align[] = [];
@@ -148,7 +148,7 @@ export function tableModel(table: SyntaxNode, text: (from: number, to: number) =
       } else if (c.name === 'TableCell') {
         const segs: Segment[] = [];
         const tags = new Map<number, InlineHtml>();
-        for (const h of inlineHtmlOf(c, text)) {
+        for (const h of html ? inlineHtmlOf(c, text) : []) {
           // `<img>` stays source: cells do not render images.
           if (h.kind === 'img') continue;
           tags.set(h.open.from, h);

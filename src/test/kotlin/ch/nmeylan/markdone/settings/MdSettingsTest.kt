@@ -223,6 +223,17 @@ class MdSettingsTest : BasePlatformTestCase() {
         assertEquals("Above 100 characters: the default goes to the page", "drawio:{path}#{page}", settings.drawioPattern)
     }
 
+    fun testHtmlSetting() {
+        assertTrue("On by default", settings.html)
+        val changes = countChanges()
+        settings.html = false
+        settings.html = false
+        assertEquals("Same value: no event", 1, changes())
+        val copy = MdSettings()
+        copy.loadState(XmlSerializer.deserialize(XmlSerializer.serialize(settings.state), MdSettings.SettingsState::class.java))
+        assertFalse(copy.html)
+    }
+
     fun testDrawioPatternValidation() {
         for (ok in listOf("drawio:{path}#{page}", "dio:{path}@@{page}", "[[{path}|{page}]]", "{path}", "x:{path}!", "{path}#{page}", "a{path}b{page}c")) {
             assertNull(ok, MdSettings.drawioPatternError(ok))

@@ -207,7 +207,7 @@ export const refresh = StateEffect.define<null>();
  * does not render (math: the `$` markers as `md-marker`; Mermaid: a code block; code: no
  * highlighting), and its lazy chunk is not loaded.
  */
-const features = { math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true };
+const features = { math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, html: true };
 
 /** Template of the `drawio:` line (`settings.drawioPattern`). */
 let drawioPattern = DEFAULT_PATTERN;
@@ -229,6 +229,8 @@ export interface RenderSettings {
   drawio: boolean;
   /** Template of the `drawio:` line, e.g. `drawio:{path}#{page}`. */
   drawioPattern: string;
+  /** Off: raw HTML (blocks and inline) shows as source. */
+  html: boolean;
 }
 
 /**
@@ -244,7 +246,8 @@ export function setRenderSettings(s: RenderSettings): boolean {
     s.highlight === features.highlight &&
     s.softBreaks === features.softBreaks &&
     s.drawio === features.drawio &&
-    s.drawioPattern === drawioPattern
+    s.drawioPattern === drawioPattern &&
+    s.html === features.html
   ) {
     return false;
   }
@@ -255,6 +258,7 @@ export function setRenderSettings(s: RenderSettings): boolean {
   features.softBreaks = s.softBreaks;
   features.drawio = s.drawio;
   drawioPattern = s.drawioPattern;
+  features.html = s.html;
   generation++;
   return true;
 }
@@ -287,11 +291,12 @@ class TableWidget extends WidgetType {
   constructor(
     readonly source: string,
     readonly model: TableModel,
+    readonly html: boolean,
   ) {
     super();
   }
   override eq(other: TableWidget): boolean {
-    return other.source === this.source;
+    return other.source === this.source && other.html === this.html;
   }
   override get estimatedHeight(): number {
     // Default theme: ~31.4 px per row + the wrapper padding.
@@ -995,7 +1000,7 @@ function buildInline(view: EditorView, code: CodeHighlighter, docChanged: boolea
             out.push(marks.marker.range(from, to));
             return;
           case 'HTMLTag': {
-            const h = inlineHtml(ref.node);
+            const h = features.html ? inlineHtml(ref.node) : undefined;
             if (h) {
               inlineHtmlDecorations(state, reveal, h, from, htmlMarked, out);
               return false;
@@ -1153,8 +1158,9 @@ function around(state: EditorState, from: number, to: number): Win {
 }
 
 /*
- * Table models, LRU keyed by `<length>:<53-bit hash>` of the table source (the model is relative
- * to the table start, so it does not depend on the position). No source strings are kept as keys.
+ * Table models, LRU keyed by the `html` setting and `<length>:<53-bit hash>` of the table source
+ * (the model is relative to the table start, so it does not depend on the position). No source
+ * strings are kept as keys.
  * Bound: at most TABLE_CACHE_ENTRIES models and TABLE_CACHE_CHARS source characters in total (a
  * model is about the size of its source); a table larger than the char bound is not cached.
  */
@@ -1164,7 +1170,7 @@ const tableCache = new Map<string, { model: TableModel; chars: number }>();
 let tableCacheChars = 0;
 
 function modelOf(state: EditorState, table: SyntaxNode, source: string): TableModel {
-  const key = `${source.length}:${hash53(source)}`;
+  const key = `${features.html ? 'h' : 's'}${source.length}:${hash53(source)}`;
   const hit = tableCache.get(key);
   if (hit) {
     // Most recently used last.
@@ -1172,7 +1178,7 @@ function modelOf(state: EditorState, table: SyntaxNode, source: string): TableMo
     tableCache.set(key, hit);
     return hit.model;
   }
-  const model = tableModel(table, (a, b) => state.doc.sliceString(a, b));
+  const model = tableModel(table, (a, b) => state.doc.sliceString(a, b), features.html);
   const chars = source.length;
   if (chars > TABLE_CACHE_CHARS) return model;
   while (tableCache.size >= TABLE_CACHE_ENTRIES || tableCacheChars + chars > TABLE_CACHE_CHARS) {
@@ -1187,7 +1193,7 @@ function modelOf(state: EditorState, table: SyntaxNode, source: string): TableMo
 
 function tableWidget(state: EditorState, table: SyntaxNode): Decoration {
   const source = state.doc.sliceString(table.from, table.to);
-  return Decoration.replace({ widget: new TableWidget(source, modelOf(state, table, source)), block: true });
+  return Decoration.replace({ widget: new TableWidget(source, modelOf(state, table, source), features.html), block: true });
 }
 
 /** Longest paragraph that can be a draw.io reference. */
@@ -1209,6 +1215,7 @@ function drawioWidget(state: EditorState, para: SyntaxNode): Decoration | null {
 function blockWidget(state: EditorState, node: SyntaxNode): Decoration | null {
   if (node.name === 'Table') return tableWidget(state, node);
   if (node.name === 'HTMLBlock') {
+    if (!features.html) return null;
     const src = blockText(state, node, node.from, node.to);
     const docId = state.facet(docIdFacet);
     // Sanitizer loaded and the block refused: the source, as other raw HTML.

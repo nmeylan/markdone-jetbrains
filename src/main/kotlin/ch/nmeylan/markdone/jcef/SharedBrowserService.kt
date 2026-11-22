@@ -520,6 +520,7 @@ class SharedBrowserService : Disposable {
             addProperty("softBreaks", settings.softBreaks)
             addProperty("drawio", settings.drawio)
             addProperty("drawioPattern", settings.drawioPattern)
+            addProperty("html", settings.html)
             addProperty("style", settings.style.id)
             addProperty("colorTheme", settings.colorTheme.id)
             addProperty("doubleClickEdit", settings.doubleClickEdit)

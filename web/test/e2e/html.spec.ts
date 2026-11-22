@@ -184,7 +184,7 @@ test('blocks: with double-click edit, a click keeps the block rendered; a double
   void guard;
   await openHarness(page, readCorpus('styles/html-blocks.md'));
   await page.evaluate(() =>
-    window.__harness.send({ type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', style: 'default', doubleClickEdit: true, vim: false, colorTheme: 'ide', vimrc: [] }),
+    window.__harness.send({ type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: 'default', doubleClickEdit: true, vim: false, colorTheme: 'ide', vimrc: [] }),
   );
   await frames(page, 3);
   const block = rendered(page, 'bold in html');
@@ -239,6 +239,46 @@ test('anchors: Ctrl/Cmd-click on #x scrolls to <a id="x"> or to a heading; the c
   await idle(page);
   expect(await sent(page, 'link')).toEqual([]);
   expect(await sent(page, 'command')).toEqual([]);
+});
+
+test('setting: html off shows all HTML as source, no data-href; #anchor links still scroll; on renders it again', async ({ page, guard }) => {
+  void guard;
+  const filler = Array.from({ length: 80 }, (_, i) => `filler ${i}`).join('\n\n');
+  const text = `[to x](#x) and <kbd>K</kbd> <a href="#x">raw link</a>\n\n<div><b>block html</b></div>\n\n| a | b |\n|---|---|\n| <kbd>T</kbd> | one<br>two |\n\nStart\n\n${filler}\n\nTarget <a id="x"></a> here.\n\n${filler}\n`;
+  await openHarness(page, text);
+  const html = (on: boolean) =>
+    page.evaluate(
+      (h) => window.__harness.send({ type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: h, style: 'default', doubleClickEdit: false, vim: false, colorTheme: 'ide', vimrc: [] }),
+      on,
+    );
+  const caret = text.indexOf('Start');
+  await page.evaluate((p) => window.__harness.edit({ kind: 'cursor', from: p }), caret);
+  await expect(page.locator('.md-html-kbd')).toHaveCount(2);
+  await html(false);
+  await frames(page, 3);
+  await expect(page.locator('.md-html')).toHaveCount(0);
+  await expect(page.locator('[data-href]')).toHaveCount(0);
+  await expect(page.locator('.md-html-kbd, .md-html-anchor')).toHaveCount(0);
+  await expect(page.locator('.cm-content')).toContainText('<kbd>K</kbd> <a href="#x">raw link</a>');
+  await expect(page.locator('.cm-content')).toContainText('<div><b>block html</b></div>');
+  await expect(page.locator('.md-table td')).toHaveText(['<kbd>T</kbd>', 'one<br>two']);
+  await page.locator('.md-link', { hasText: 'to x' }).click({ modifiers: ['ControlOrMeta'] });
+  await frames(page, 3);
+  const box = await page.locator('.cm-line', { hasText: 'Target' }).boundingBox();
+  const scroller = await page.locator('.cm-scroller').boundingBox();
+  const y = Math.round((box?.y ?? -1e6) - (scroller?.y ?? 0));
+  expect(y).toBeGreaterThanOrEqual(-2);
+  expect(y).toBeLessThan(40);
+  await expect(page.locator('.cm-line', { hasText: 'Target' })).toHaveText('Target <a id="x"></a> here.');
+  expect(await page.evaluate(() => window.__harness.selection())).toEqual([[caret, caret]]);
+  await idle(page);
+  expect(await sent(page, 'link')).toEqual([]);
+  await page.locator('.cm-scroller').evaluate((s) => (s.scrollTop = 0));
+  await html(true);
+  await frames(page, 3);
+  await expect(rendered(page, 'block html')).toHaveCount(1);
+  await expect(page.locator('.md-html-kbd')).toHaveText(['K', 'T']);
+  await expect(page.locator('.md-table td').last().locator('br')).toHaveCount(1);
 });
 
 /** Texts of the visible markers (tags on a revealed line). */
