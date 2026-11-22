@@ -194,6 +194,25 @@ test('typing latency with heavy blocks on screen: math-heavy, mermaid-heavy, cod
   });
 });
 
+/*
+ * htmlBuilds: HTML block widgets built (sanitizer calls) from open to the end of 50 keystrokes
+ * between 300 HTML blocks. Only the blocks near the viewport are built, and typing in prose
+ * does not build them again.
+ */
+test('HTML blocks: widget builds while opening and typing among 300 blocks (htmlBuilds)', async ({ page, guard }) => {
+  void guard;
+  test.setTimeout(120_000);
+  const blocks = 300;
+  const text = Array.from({ length: blocks }, (_, i) => `## Section ${i}\n\nText ${i} with <kbd>K</kbd> inline html.\n\n<div align="center">\n  <b>block ${i}</b>\n</div>\n`).join('\n');
+  const ready = () => page.waitForFunction(() => document.querySelectorAll('.md-html:not(.md-html-source)').length > 0, null, { timeout: 30_000 }).then(() => undefined);
+  const h = await typing(page, text, text.indexOf('Text 150 '), ready);
+  const builds = (await page.evaluate(() => window.__harness.heavyStats())).htmlBuilds;
+  console.log(`html blocks: ${builds} widget builds for ${blocks} blocks; typing ${JSON.stringify(h)}`);
+  expect(builds).toBeGreaterThan(0);
+  expect(builds).toBeLessThan(blocks / 2);
+  mergeReport('perf.json', { htmlBuilds: builds });
+});
+
 // Typing next to draw.io frames: the viewer (9 MB) parses in the page's renderer; frames boot one at a time in idle time.
 test('draw.io: first render and typing latency with 10 diagrams (drawioFirstRenderMs, web* measures)', async ({ page, guard }) => {
   void guard;

@@ -106,6 +106,13 @@ abstract class JcefModeSuite(private val mode: String, private val outOfProcess:
         }
         project.resolve("pics/page.md").writeText("# Images\n\n![a](img/a.png)\n\n![b](../shared/b.png)\n\n![out](../../outside.png)\n")
         project.resolve("remote/remote.md").also { it.parent.createDirectories() }.writeText("# Remote\n\n![r](https://example.com/x.png)\n")
+        // t28i: a README with an HTML block, a project image and a TOC.
+        Files.copy(png, project.resolve("html/img/logo.png").also { it.parent.createDirectories() })
+        val filler = (1..80).joinToString("\n\n") { "Paragraph $it of the README." }
+        project.resolve(HTML_README).writeText(
+            "# Project\n\n<p align=\"center\">\n  <img src=\"img/logo.png\" alt=\"logo\" width=\"64\">\n</p>\n\n" +
+                "## Contents\n\n- [Install](#install)\n\n$filler\n\n## Install\n\n$filler\n",
+        )
         // t28e: above a large-file limit of 1 MB (2 MB in whole MB).
         project.resolve(LARGE_LIMIT_FILE).also { it.parent.createDirectories() }
             .writeText("# Big\n\n" + "Some text in a paragraph of the big file.\n".repeat(2 * 1024 * 1024 / 42 + 100))
@@ -1730,6 +1737,62 @@ abstract class JcefModeSuite(private val mode: String, private val outOfProcess:
         log("tabs (text, color): ${tabs()}, Gray $gray")
     }
 
+    /**
+     * t28i: a README with HTML: the HTML block renders through the sanitizer and its project image
+     * loads (`/file/`, 200); a Ctrl+click (Robot) on the TOC link `[Install](#install)` scrolls the
+     * page to the heading, in Edit mode, without a caret move. No request outside
+     * https://markdone.local/, no `Document` change.
+     */
+    @Test
+    fun t28i_readmeWithHtml() {
+        val s = session
+        val file = HTML_README
+        val watch = s.cdp.watch()
+        var report: JsonArray? = null
+        val image = try {
+            s.ensureEdit(file)
+            E2e.waitFor("project image in the HTML block", 10_000, 200) {
+                s.cdp.eval("(() => { const i = document.querySelector('.cm-content .md-html img'); return i && i.complete ? [i.getAttribute('src'), i.naturalWidth] : null; })()")
+                    .takeIf { it !is JsonNull }?.jsonArray
+            }
+        } finally {
+            Thread.sleep(300)
+            report = watchStopToReport(watch, "requests-html-$mode.json")
+        }
+        val requests = report!!.map { it.jsonObject }
+        val status = requests.lastOrNull { it["url"]!!.jsonPrimitive.content.endsWith("/img%2Flogo.png") }?.get("status")?.jsonPrimitive?.content
+        log("HTML block image (src, naturalWidth): $image, request status $status")
+        assertEquals("requests outside https://markdone.local/", emptyList<String>(),
+            requests.map { it["url"]!!.jsonPrimitive.content }.filterNot { it.startsWith("https://markdone.local/") })
+        assertEquals("project image request status", "200", status)
+        assertTrue("project image decoded: $image", image[1].jsonPrimitive.int > 0)
+        // Ctrl+click on the TOC link (an inactive line: the caret is on the first line).
+        val doc = s.documentText(file)
+        focusPage(file)
+        s.setPageSelection(0)
+        Thread.sleep(200)
+        val target = doc.indexOf("[Install](#install)") + 2
+        val p = s.cdp.eval(
+            "(() => { const c = $VIEW_JS.coordsAtPos($target); return [Math.round(c.left + 2), Math.round((c.top + c.bottom) / 2)]; })()",
+        ).jsonArray.map { it.jsonPrimitive.double }
+        val (ox, oy) = origin(file)
+        val x = (ox + p[0]).toInt()
+        val y = (oy + p[1]).toInt()
+        s.moveMouse(x, y)
+        Thread.sleep(200)
+        s.click(x, y, InputEvent.BUTTON1_DOWN_MASK, KeyEvent.VK_CONTROL)
+        val heading = doc.indexOf("\n## Install\n") + 1
+        val top = E2e.waitFor("## Install at the top of the page", 5_000, 100) {
+            s.cdp.eval(
+                "(() => { const v = $VIEW_JS; const c = v.coordsAtPos($heading); return c ? Math.round(c.top - v.scrollDOM.getBoundingClientRect().top) : 1e6; })()",
+            ).jsonPrimitive.double.takeIf { it in -2.0..40.0 }
+        }
+        log("ctrl-click on [Install](#install): heading top $top px from the page top")
+        assertEquals("layout after the ctrl-click", "SHOW_PREVIEW", s.layout(file))
+        assertEquals("page selection after the ctrl-click", 0 to 0, s.pageSelection())
+        assertEquals("Document unchanged", doc, s.documentText(file))
+    }
+
     /** Text and tab color (RGB, null for none) of the tabs of the current editor window. */
     private fun tabs(): List<Pair<String, Int?>> = session.driver.withContext(OnDispatcher.EDT) {
         val manager = session.driver.utility(FileEditorManagerExStatics::class).getInstanceEx(session.ideProject)
@@ -2181,6 +2244,9 @@ abstract class JcefModeSuite(private val mode: String, private val outOfProcess:
 
         private fun js(s: String) = JsonPrimitive(s).toString()
 
+        /** t28i: a README with HTML. */
+        private const val HTML_README = "html/README.md"
+
         /** t28e: a file above a large-file limit of 1 MB (a little more than 2 MiB). */
         private const val LARGE_LIMIT_FILE = "m5/large-limit.md"
 
@@ -2293,7 +2359,10 @@ abstract class JcefModeSuite(private val mode: String, private val outOfProcess:
               check('md-hr', '---', true, has('.md-hr'));
               check('md-footnote', 'Footnote reference[^note].', false, has('.md-footnote'));
               const html = (el) => el.classList.contains('md-html-source') || !!el.querySelector('.md-html-source');
-              check('md-html-source (block)', '<div class="raw">raw <b>HTML</b></div>', false, html);
+              // The HTML block is a sanitized widget (the source until the sanitizer chunk is loaded: at most 5 s).
+              const block = () => [...v.contentDOM.querySelectorAll('.md-html')].find((w) => w.textContent === 'raw HTML' && !w.classList.contains('md-html-source') && w.querySelector('b'));
+              for (const t0 = performance.now(); !block() && performance.now() - t0 < 5000; ) await new Promise((r) => requestAnimationFrame(r));
+              if (!block()) failures.push('md-html (block): ' + JSON.stringify([...v.contentDOM.querySelectorAll('.md-html')].map((w) => w.className + ' ' + w.textContent.slice(0, 60))));
               check('md-html-source (inline)', 'Inline <span>html</span> tag.', false, html);
               const table = v.contentDOM.querySelector('.md-table');
               const cells = table ? [...table.querySelectorAll('th, td')].map((x) => x.textContent + ':' + (x.style.textAlign || '-')).join(' ') : '';

@@ -543,6 +543,7 @@ class HtmlWidget extends WidgetType {
   /** The sanitized block in `el`; the source (`md-html-source`) when the sanitizer refuses it. */
   private fill(view: EditorView, el: HTMLElement, m: HtmlModule): void {
     const frag = m.sanitizeHtml(this.src, this.docId, this.remoteImages);
+    heavyStats.htmlBuilds++;
     if (!frag) {
       el.classList.add('md-html-source');
       el.textContent = this.src;

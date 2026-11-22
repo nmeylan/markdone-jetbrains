@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Render raw HTML through an allowlist sanitizer; it is never executed.
+- "Render HTML" setting (on by default).
+- Ctrl/Cmd-click on a `#anchor` link scrolls the page to its target.
+
 ## 1.0.2 - 2026-11-20
 
 - Fix table styling.

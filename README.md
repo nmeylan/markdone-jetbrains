@@ -15,7 +15,7 @@ I wanted one tab where I edit the formatted text directly, that stays fast on a 
 - The IDE `Document` is the only source of truth: both directions send exact changes, and there is one IDE undo stack
 - Never render the whole document to the DOM: only the visible part is drawn
 - No network: all scripts are in the plugin; a strict Content Security Policy blocks remote loads
-- No raw HTML in the page; Mermaid SVG only through DOMPurify
+- Raw HTML only through an allowlist sanitizer (DOMPurify) and never executed: no scripts, event handlers, frames, forms or `<a>` elements; Mermaid SVG only through DOMPurify
 - Markdown markers show only on the lines that the caret or the selection touches (Obsidian style)
 
 # Features
@@ -34,6 +34,7 @@ I wanted one tab where I edit the formatted text directly, that stays fast on a 
 - Headings, emphasis, strike, inline code, links, quotes, lists, task lists, rules, footnotes, front matter
 - Tables as widgets
 - Images: relative paths and `data:`; remote images are off by default
+- Raw HTML (allowlisted tags and attributes, sanitized): HTML blocks, and simple inline tags (`<kbd>`, `<sub>`, `<br>`, …) in paragraphs, headings and table cells; Ctrl/Cmd-click on a `#anchor` link scrolls to its heading or `<a id>`
 - Math with KaTeX (`$…$`, `$$…$$`)
 - Mermaid diagrams (strict mode)
 - Drawio diagrams (when using a pattern: by default(configurable)  `drawio:path/to/my.drawio#Super diagram`) 
@@ -62,7 +63,7 @@ I wanted one tab where I edit the formatted text directly, that stays fast on a 
 - Remote images (off by default)
 - Large-file limit (1–20 MB)
 - Style, zoom (50–300 %)
-- Feature toggles: Math, Mermaid, Code highlighting
+- Feature toggles: Math, Mermaid, Code highlighting, Render HTML
 - Vim key bindings
 
 # Prerequisites

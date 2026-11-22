@@ -119,7 +119,7 @@ Through `patch`:
 Through `link`:
 
 ```ts
-{ type: "link", docId: string, href: string, kind: "external" | "relative" | "anchor" }
+{ type: "link", docId: string, href: string, kind: "external" | "relative" | "anchor" }   // "anchor": 2.8: no longer sent by the page; the IDE still accepts it
 ```
 
 Through `command`:

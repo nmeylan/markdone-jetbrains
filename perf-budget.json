@@ -120,6 +120,10 @@
     "webKeystrokeToFrameDrawioHeavyMs": {
       "unit": "ms",
       "budget": null
+    },
+    "htmlBuilds": {
+      "unit": "count",
+      "budget": null
     }
   }
 }
