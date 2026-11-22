@@ -4,12 +4,12 @@
  * Rule: the work per update is proportional to the visible range, not to the document.
  * - Inline and line decorations: a ViewPlugin that walks the syntax tree only inside
  *   `view.visibleRanges`.
- * - Block widgets (tables, `$$` math, Mermaid fences, draw.io references; block widgets that replace line breaks must
+ * - Block widgets (tables, `$$` math, Mermaid fences, draw.io references, HTML blocks; block widgets that replace line breaks must
  *   come from a StateField): the field decorates only a window = viewport (sent by a small
  *   ViewPlugin through an effect) plus a margin, plus a margin around the main selection head (so
  *   a jump is covered at once).
  * - Heavy blocks (src/heavy/): inline math widgets and code highlighting marks (highlight.js)
- *   come from the visible-range plugin. KaTeX, Mermaid and highlight.js are lazy chunks, loaded
+ *   come from the visible-range plugin. KaTeX, Mermaid, highlight.js and the HTML sanitizer are lazy chunks, loaded
  *   when the first widget or code block of their kind is drawn.
  *
  * Reveal rule: a line is active when the caret or a selection range touches it. On active
@@ -18,7 +18,7 @@
  *
  * Stable classes (docs/css.md): md-h1..6, md-strong, md-em, md-strike, md-code,
  * md-link, md-marker, md-quote, md-codeblock[data-lang], md-hr, md-bullet, md-list-number,
- * md-task, md-table, md-img, md-frontmatter, md-footnote, md-html-source, md-math,
+ * md-task, md-table, md-img, md-frontmatter, md-footnote, md-html, md-html-source, md-math,
  * md-math-block, md-mermaid, md-mermaid-error, md-drawio, md-drawio-header, md-drawio-body, md-drawio-frame,
  * md-drawio-message, md-drawio-error, md-drawio-pending, hljs-*.
  */
@@ -460,6 +460,80 @@ class MermaidWidget extends WidgetType {
   }
   override ignoreEvent(): boolean {
     return false;
+  }
+}
+
+/* ---------- HTML blocks (lazy chunk src/heavy/html.ts) ---------- */
+
+type HtmlModule = typeof import('./heavy/html');
+let htmlModule: HtmlModule | null = null;
+const htmlLoad = lazy(() =>
+  import('./heavy/html').then((m) => {
+    heavyStats.chunks.push('html');
+    return (htmlModule = m);
+  }),
+);
+
+class HtmlWidget extends WidgetType {
+  constructor(
+    readonly src: string,
+    readonly docId: string,
+    readonly remoteImages: boolean,
+  ) {
+    super();
+  }
+  override eq(other: HtmlWidget): boolean {
+    return other.src === this.src && other.docId === this.docId && other.remoteImages === this.remoteImages;
+  }
+  override get estimatedHeight(): number {
+    return heights.get(`H${keyOf(this.src)}`) ?? -1;
+  }
+  toDOM(view: EditorView): HTMLElement {
+    const el = document.createElement('div');
+    el.className = 'md-html';
+    // As the table widget: a click focuses the block, so the editor leaves the selection inside it alone.
+    el.tabIndex = -1;
+    if (htmlModule) {
+      this.fill(view, el, htmlModule);
+      return el;
+    }
+    // First HTML block of the session: the source until the sanitizer is loaded.
+    el.classList.add('md-html-source');
+    el.textContent = this.src;
+    void htmlLoad().then((m) => {
+      if (el.isConnected) this.fill(view, el, m);
+    }, warnLoad);
+    return el;
+  }
+  /** The sanitized block in `el`; the source (`md-html-source`) when the sanitizer refuses it. */
+  private fill(view: EditorView, el: HTMLElement, m: HtmlModule): void {
+    const frag = m.sanitizeHtml(this.src, this.docId, this.remoteImages);
+    if (!frag) {
+      el.classList.add('md-html-source');
+      el.textContent = this.src;
+      return;
+    }
+    // Both set: CSS keeps the aspect (`height: auto`).
+    for (const img of frag.querySelectorAll('img[width][height]')) img.removeAttribute('height');
+    el.classList.remove('md-html-source');
+    el.textContent = '';
+    el.append(frag);
+    // `load`, `error` and `toggle` do not bubble: listen in the capture phase.
+    const key = `H${keyOf(this.src)}`;
+    for (const type of ['load', 'error', 'toggle']) el.addEventListener(type, () => measured(view, el, key), true);
+    measured(view, el, key);
+  }
+  /*
+   * As the table widget: while the page waits for a double-click, a click does not move the caret
+   * into the block (text can be selected). A click on a `summary` always goes to the browser (it
+   * toggles its `details`); Ctrl/Cmd-clicks go to the page handler (links).
+   */
+  override ignoreEvent(event: Event): boolean {
+    if (event.type !== 'mousedown' || (event as MouseEvent).button !== 0 || !(event.target instanceof HTMLElement)) return false;
+    if ((event as MouseEvent).ctrlKey || (event as MouseEvent).metaKey) return false;
+    if (event.target.closest('summary')) return true;
+    const view = EditorView.findFromDOM(event.target.closest<HTMLElement>('.cm-editor') ?? event.target);
+    return view?.state.facet(awaitingDoubleClick) ?? false;
   }
 }
 
@@ -1032,9 +1106,16 @@ function drawioWidget(state: EditorState, para: SyntaxNode): Decoration | null {
   return Decoration.replace({ widget: new DrawioWidget(docId, ref, darkTheme, version), block: true });
 }
 
-/** Block widget of a table, a `$$` block or a Mermaid fence; null for other nodes. */
+/** Block widget of a table, a `$$` block, a Mermaid fence or an HTML block; null for other nodes. */
 function blockWidget(state: EditorState, node: SyntaxNode): Decoration | null {
   if (node.name === 'Table') return tableWidget(state, node);
+  if (node.name === 'HTMLBlock') {
+    const src = blockText(state, node, node.from, node.to);
+    const docId = state.facet(docIdFacet);
+    // Sanitizer loaded and the block refused: the source, as other raw HTML.
+    if (htmlModule && htmlModule.sanitizeHtml(src, docId, remoteImages) === null) return null;
+    return Decoration.replace({ widget: new HtmlWidget(src, docId, remoteImages), block: true });
+  }
   if (node.name === 'BlockMath') {
     if (!features.math) return null;
     const src = mathSource(state, node);
@@ -1089,7 +1170,7 @@ function buildTables(state: EditorState, windows: Win[]): DecorationSet {
       to: w.to,
       enter: (ref) => {
         nodes++;
-        if (ref.name === 'Table' || ref.name === 'BlockMath' || ref.name === 'FencedCode') {
+        if (ref.name === 'Table' || ref.name === 'BlockMath' || ref.name === 'FencedCode' || ref.name === 'HTMLBlock') {
           if (!done.has(ref.from) && !touches(state, ref.from, ref.to)) {
             const deco = blockWidget(state, ref.node);
             if (deco) out.push(deco.range(ref.from, ref.to));
@@ -1228,15 +1309,17 @@ export function tableAtEvent(view: EditorView, event: MouseEvent): { from: numbe
   return null;
 }
 
-/** Document position of a mouse event; a rendered table cell maps to its source position. */
+/** Document position of a mouse event; a rendered table cell maps to its source position, a rendered HTML block to its start. */
 export function posAtEvent(view: EditorView, event: MouseEvent): number | null {
+  const html = event.target instanceof Element ? event.target.closest<HTMLElement>('.md-html') : null;
+  if (html && view.contentDOM.contains(html)) return view.posAtDOM(html);
   return widgetCell(view, event.target)?.pos ?? view.posAtCoords({ x: event.clientX, y: event.clientY });
 }
 
 /**
  * Clicks: check boxes toggle `[ ]`/`[x]`; table "+"/"×" buttons send `tableAction`; a click on a
  * table cell puts the caret at the cell's source (the table then shows its source); a click
- * on a formula or a diagram puts the caret at its start.
+ * on a formula, a diagram or an HTML block puts the caret at its start.
  * Ctrl/Cmd-clicks are left to the page handler (link / gotoSource).
  */
 function clicks(command: (c: Command) => void): Extension {
@@ -1282,8 +1365,8 @@ function clicks(command: (c: Command) => void): Extension {
         event.preventDefault();
         return true;
       }
-      // A rendered formula or diagram: the caret goes to its start (the block then shows its source).
-      const heavy = target.closest('.md-math, .md-mermaid') ?? target.closest('.md-drawio-header')?.closest('.md-drawio');
+      // A rendered formula, diagram or HTML block: the caret goes to its start (the block then shows its source).
+      const heavy = target.closest('.md-math, .md-mermaid, .md-html') ?? target.closest('.md-drawio-header')?.closest('.md-drawio');
       if (heavy) {
         view.dispatch({ selection: { anchor: view.posAtDOM(heavy) } });
         view.focus();

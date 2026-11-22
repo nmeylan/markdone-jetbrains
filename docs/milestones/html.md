@@ -85,3 +85,20 @@ Findings for the next steps:
 | drawioFirstRenderMs | 168 ms | — |
 | webKeystrokeProcessingDrawioHeavyMs | 4.9 ms | — |
 | webKeystrokeToFrameDrawioHeavyMs | 16.2 ms | — |
+
+## Step 4 — Block widget and HTML link clicks
+
+### Changed test expectations (checkpoint §9.5, approved 2026-11-22)
+
+- `web/test/e2e/page.spec.ts` `raw HTML never executes; HTML blocks render only through the
+  sanitizer` (was `raw HTML never executes and is shown as source`). Reason: HTML blocks now
+  render through the allowlist sanitizer, so the `<img src=x onerror=…>` block of
+  `security/xss.md` is an `<img>` in the page. The test no longer expects zero `img`; it expects
+  `window.__xss` undefined, no `script`, `iframe` or `a` in `#app`, and every `img` `src` on
+  `https://markdone.local/` (an image that is not loaded is the placeholder `span`). It adds
+  `script-src-attr inline` to the expected CSP reports: the sanitizer's inert parse reports the
+  handler (step 1, finding 1); the handler does not run.
+- `web/test/e2e/editor.spec.ts` `zero change: every corpus file …`. Reason: the HTML blocks of
+  `security/xss.md` and `security/html-sanitizer.md` now go through the sanitizer, whose inert
+  parse reports `script-src-attr inline` and `base-uri https://evil.example/` (steps 1 and 3).
+  Both are added to the expected CSP reports; nothing runs.

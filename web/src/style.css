@@ -440,6 +440,18 @@
     white-space: pre-wrap;
     text-align: left;
   }
+  /* HTML block: a float stays inside the widget. */
+  .md-html {
+    display: flow-root;
+    overflow-x: auto;
+  }
+  .md-html.md-html-source {
+    white-space: pre-wrap;
+  }
+  /* The `height` attribute is removed when `width` is set, so the aspect is kept. */
+  .md-html img {
+    max-width: 100%;
+  }
   .md-drawio {
     display: block;
     margin: 0.5em 0;

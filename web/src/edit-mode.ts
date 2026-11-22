@@ -190,8 +190,8 @@ export class EditMode {
     if (!this.doubleClick || this.armed || event.button !== 0 || event.ctrlKey || event.metaKey || !target) return false;
     // Read-only for the IDE (or locked): nothing to edit.
     if (view.state.readOnly || target.closest(BUTTONS)) return false;
-    // A table cell: its first click did not move the caret. Other widgets: their click did.
-    const pos = target.closest('.md-table-wrap') ? this.posAt(view, event) : target.closest(WIDGETS) ? null : view.posAtCoords({ x: event.clientX, y: event.clientY });
+    // A table cell or an HTML block: its first click did not move the caret. Other widgets: their click did.
+    const pos = target.closest('.md-table-wrap, .md-html') ? this.posAt(view, event) : target.closest(WIDGETS) ? null : view.posAtCoords({ x: event.clientX, y: event.clientY });
     this.arm(view, pos);
     view.focus();
     return true;

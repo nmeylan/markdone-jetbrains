@@ -29,7 +29,8 @@ caret and the scroll position stay where they are.
 - `@import` is ignored.
 - Remote images are only possible as Markdown images (`![alt](https://…)`), and only when the
   setting "remote images" is on.
-- Raw HTML in Markdown is never rendered, so CSS cannot style HTML from the document.
+- Raw HTML blocks in Markdown are rendered only through the allowlist sanitizer: no `style`,
+  `class` or `id` attribute is kept, so HTML from the document cannot bring CSS.
 
 ## Cascade layers
 
@@ -169,7 +170,8 @@ markers are visible (class `md-marker`); on other lines they are hidden or repla
 | `.md-img` | Widget | Image (`<img>`), or the placeholder of an image that is not loaded (also `.md-img-placeholder`) |
 | `.md-frontmatter` | Line | Front matter lines |
 | `.md-footnote` | Inline | Footnote references and labels |
-| `.md-html-source` | Inline | Raw HTML, shown as text |
+| `.md-html` | Widget | A rendered HTML block (sanitized: allowlisted tags and attributes only; links are `span.md-link[data-href]`; an image that is not loaded is `.md-img-placeholder`) |
+| `.md-html-source` | Inline | Raw HTML, shown as text; also on an `.md-html` block shown as its source |
 | `.md-math` | Widget | A rendered formula (KaTeX). Inline formulas (`$…$`, `$$…$$` in a paragraph) are a clipped box of at most 6em height and the column width |
 | `.md-math-block` | Widget | A `$$` block (display formula); it also has `.md-math`. It is at most 30em high; a formula that is higher is clipped |
 | `.md-math-source` | Widget | A formula shown as its source (longer than 8 000 characters, or KaTeX failed); with `.md-math` |

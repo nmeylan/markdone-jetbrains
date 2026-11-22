@@ -1,5 +1,5 @@
-import { expect, gotoHarness, readCorpus, test } from './fixtures';
-import { frames } from './helpers';
+import { expect, gotoHarness, idle, openHarness, readCorpus, test } from './fixtures';
+import { frames, sent } from './helpers';
 
 /*
  * L2 raw HTML sanitizer (src/heavy/html.ts) in Chromium with the page CSP: each block of
@@ -124,4 +124,78 @@ test('sanitizer: its per-tag hook does not reach Mermaid; Mermaid hooks leave no
     return { html: box.innerHTML, bad: box.querySelectorAll('a, [target], [rel]').length };
   });
   expect(html).toEqual({ html: '<span class="md-link" data-href="x.md">t</span>', bad: 0 });
+});
+
+/* L2 HTML block widget (live-preview.ts `HtmlWidget`) on styles/html-blocks.md. */
+
+/** The rendered (not source) HTML block widget that contains `text`. */
+const rendered = (page: import('@playwright/test').Page, text: string) => page.locator('.md-html:not(.md-html-source)', { hasText: text });
+
+test('blocks: html-blocks.md renders div/p align, img, quote and list blocks; a float stays in the widget; details with Markdown stays source', async ({ page, guard }) => {
+  void guard;
+  await openHarness(page, readCorpus('styles/html-blocks.md'));
+  await expect(rendered(page, 'bold in html')).toHaveCount(1);
+  await expect(page.locator('.md-html div[align="center"] b')).toHaveText('bold in html');
+  const logo = page.locator('.md-html div[align="center"] img[alt="logo"]');
+  await expect(logo).toHaveAttribute('src', /^https:\/\/markdone\.local\/file\/d1\//);
+  await expect(logo).toHaveAttribute('width', '40');
+  // Width and height set: the height goes, CSS keeps the aspect.
+  await expect(logo).not.toHaveAttribute('height');
+  await expect(page.locator('.md-html p[align="right"]')).toHaveText('right aligned without end tag');
+  // Quote marks and list indentation are not part of the widget.
+  await expect(rendered(page, 'quoted html')).toHaveText('quoted html');
+  await expect(rendered(page, 'listed html')).toHaveText('listed html');
+  // `<details>` followed by Markdown is not closed in its block: the source.
+  await expect(page.locator('.cm-content')).toContainText('<summary>Summary</summary>');
+  await expect(page.locator('.md-html summary')).toHaveText(['More html']);
+  const float = page.locator('.md-html img[alt="float"]');
+  await expect.poll(() => float.evaluate((e) => (e as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await frames(page, 2);
+  const box = await float.evaluate((e) => ({
+    float: getComputedStyle(e).float,
+    img: e.getBoundingClientRect().bottom,
+    widget: (e.closest('.md-html') as HTMLElement).getBoundingClientRect().bottom,
+  }));
+  expect(box.float).toBe('right');
+  expect(box.widget).toBeGreaterThanOrEqual(box.img);
+});
+
+test('blocks: a click on a summary toggles its details and the block stays rendered', async ({ page, guard }) => {
+  void guard;
+  await openHarness(page, readCorpus('styles/html-blocks.md'));
+  const details = page.locator('.md-html details', { hasText: 'More html' });
+  await expect(details).toHaveJSProperty('open', false);
+  await details.locator('summary').click();
+  await expect(details).toHaveJSProperty('open', true);
+  await frames(page, 2);
+  await expect(rendered(page, 'hidden html')).toBeVisible();
+  await details.locator('summary').click();
+  await expect(details).toHaveJSProperty('open', false);
+  await expect(rendered(page, 'More html')).toHaveCount(1);
+});
+
+test('blocks: with double-click edit, a click keeps the block rendered; a double-click shows its source', async ({ page, guard }) => {
+  void guard;
+  await openHarness(page, readCorpus('styles/html-blocks.md'));
+  await page.evaluate(() =>
+    window.__harness.send({ type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', style: 'default', doubleClickEdit: true, vim: false, colorTheme: 'ide', vimrc: [] }),
+  );
+  await frames(page, 3);
+  const block = rendered(page, 'bold in html');
+  await block.locator('b').click();
+  await frames(page, 2);
+  await expect(block).toHaveCount(1);
+  await block.locator('b').dblclick();
+  await expect(block).toHaveCount(0);
+  await expect(page.locator('.cm-line', { hasText: '<b>bold in html</b>' })).toBeVisible();
+});
+
+test('blocks: Ctrl/Cmd-click on a link in an HTML block sends link', async ({ page, guard }) => {
+  void guard;
+  await openHarness(page, readCorpus('styles/html-blocks.md'));
+  const link = page.locator('.md-html .md-link[data-href]', { hasText: 'html link' });
+  await link.click({ modifiers: ['ControlOrMeta'] });
+  await idle(page);
+  expect(await sent(page, 'link')).toEqual([{ type: 'link', docId: 'd1', href: 'https://example.com/html', kind: 'external' }]);
+  await expect(rendered(page, 'html link')).toHaveCount(1);
 });

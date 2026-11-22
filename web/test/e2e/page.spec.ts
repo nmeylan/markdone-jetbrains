@@ -158,14 +158,19 @@ test('Ctrl/Cmd-click on a link sends link and does not navigate', async ({ page,
   ]);
 });
 
-test('raw HTML never executes and is shown as source', async ({ page, guard }) => {
-  void guard;
+test('raw HTML never executes; HTML blocks render only through the sanitizer', async ({ page, guard }) => {
+  // The sanitizer's inert parse reports the inline handler (it does not run).
+  guard.expectedViolations.push('script-src-attr inline');
   await openHarness(page, readCorpus('security/xss.md'));
+  await expect(page.locator('.md-html img')).toHaveCount(1);
   await frames(page, 2);
   await idle(page);
   expect(await page.evaluate(() => (window as unknown as { __xss?: string }).__xss)).toBeUndefined();
-  // img.cm-widgetBuffer: CodeMirror's own cursor helpers next to widgets.
-  expect(await page.locator('#app script, #app iframe, #app img:not(.cm-widgetBuffer), #app a').count()).toBe(0);
+  expect(await page.locator('#app script, #app iframe, #app a').count()).toBe(0);
+  // img.cm-widgetBuffer: CodeMirror's own cursor helpers next to widgets. An image that is not loaded is a span (placeholder).
+  for (const src of await page.locator('#app img:not(.cm-widgetBuffer)').evaluateAll((els) => els.map((e) => e.getAttribute('src')))) {
+    expect(src).toMatch(/^https:\/\/markdone\.local\//);
+  }
   await expect(page.locator('#app')).toContainText('<script>');
   await expect(page.locator('#app')).toContainText('<iframe');
   await expect(page.locator('.md-html-source').first()).toBeVisible();

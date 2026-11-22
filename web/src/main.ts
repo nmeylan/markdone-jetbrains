@@ -132,6 +132,13 @@ const pageEvents = EditorView.domEventHandlers({
       controller.link(path, 'relative');
       return true;
     }
+    // A link in a rendered HTML block.
+    const dataHref = event.target instanceof Element ? event.target.closest<HTMLElement>('.md-link[data-href]')?.dataset['href'] : undefined;
+    if (dataHref !== undefined) {
+      event.preventDefault();
+      controller.link(dataHref, linkKind(dataHref));
+      return true;
+    }
     const pos = posAtEvent(view, event);
     if (pos === null) return false;
     event.preventDefault();
