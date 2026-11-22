@@ -45,8 +45,8 @@ Security (PLAN.md §10). Do not break these:
 2. All JS/CSS/fonts bundled. Exact npm versions (no `^` or `~`), `package-lock.json` in git,
    `npm ci` only.
 3. Strict CSP as a response header (PLAN.md §6.3). No `unsafe-eval`, no `wasm-unsafe-eval`.
-4. Raw HTML in Markdown is never executed; it is shown as read-only text. Mermaid in `strict`
-   mode.
+4. Raw HTML in Markdown is rendered only through the allowlist sanitizer and never executed.
+   Mermaid in `strict` mode.
 5. Bridge: four functions, size- and schema-checked; `command` names
    from an allowlist. No file-system or process operation from the page except "open this link"
    (validated) and "apply patch to this document".
@@ -64,8 +64,13 @@ Rendering: never add a feature that renders the whole document to DOM. Decoratio
 are built only for visible ranges (PLAN.md §6.4). Widgets use DOM APIs and `textContent`, never
 `innerHTML` with document content. Exception: Mermaid SVG output is inserted only as the
 `DocumentFragment` returned by DOMPurify (`RETURN_DOM_FRAGMENT`) with the SVG profile and
-`foreignObject`, `a`, `use`, `image`, `script`, `href`, `xlink:href` forbidden. Libraries that
-build DOM with DOM APIs (KaTeX `render` with `trust: false`) are allowed.
+`foreignObject`, `a`, `use`, `image`, `script`, `href`, `xlink:href` forbidden. Exception: HTML
+block output is inserted only as the `DocumentFragment` returned by DOMPurify
+(`RETURN_DOM_FRAGMENT`) with the allowlist of `nmey/HTML.md` §3.4 (per-tag attributes), every
+`src`/`srcset` through `resolveImage`, `a` replaced by `span.md-link[data-href]`, `id` and `name`
+removed. Inline HTML is rendered only as decorations from fixed patterns (`nmey/HTML.md` §3.2),
+never as DOM from HTML. Libraries that build DOM with DOM APIs (KaTeX `render` with
+`trust: false`) are allowed.
 
 Generated files: do not edit `build/generated/web-resources/`, screenshot baselines or golden
 files by hand. A change to baselines or golden files needs a written reason.
