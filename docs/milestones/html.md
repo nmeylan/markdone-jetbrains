@@ -102,3 +102,13 @@ Findings for the next steps:
   `security/xss.md` and `security/html-sanitizer.md` now go through the sanitizer, whose inert
   parse reports `script-src-attr inline` and `base-uri https://evil.example/` (steps 1 and 3).
   Both are added to the expected CSP reports; nothing runs.
+
+## Step 6 — Anchor links
+
+### Changed test expectations (checkpoint §9.4, approved 2026-11-22)
+
+- `web/test/e2e/page.spec.ts` `Ctrl/Cmd-click on a link sends link (not for #anchor) and does
+  not navigate` (was `Ctrl/Cmd-click on a link sends link and does not navigate`). Reason: a
+  Ctrl/Cmd-click on `#top` now scrolls in the page (`findAnchor`, `web/src/anchors.ts`) and does
+  not send `link` with `kind: 'anchor'`. The test no longer expects the `#top` message. The
+  scrolling is tested in `web/test/e2e/html.spec.ts` `anchors: …`.

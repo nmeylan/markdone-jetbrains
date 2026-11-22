@@ -206,6 +206,41 @@ test('blocks: Ctrl/Cmd-click on a link in an HTML block sends link', async ({ pa
   await expect(rendered(page, 'html link')).toHaveCount(1);
 });
 
+test('anchors: Ctrl/Cmd-click on #x scrolls to <a id="x"> or to a heading; the caret does not move; no link sent', async ({ page, guard }) => {
+  void guard;
+  const filler = (tag: string) => Array.from({ length: 80 }, (_, i) => `${tag} filler ${i}`).join('\n\n');
+  const text = `[to x](#x) <a href="#far-heading">to heading</a>\n\n<div><a href="#x">block to x</a></div>\n\n${filler('a')}\n\nTarget <a id="x"></a> here.\n\n${filler('b')}\n\n## Far heading\n\n${filler('c')}\n`;
+  await openHarness(page, text);
+  const caret = text.indexOf('a filler 1');
+  await page.evaluate((p) => window.__harness.edit({ kind: 'cursor', from: p }), caret);
+  await frames(page, 2);
+  const top = async (locator: import('@playwright/test').Locator) => {
+    await frames(page, 3);
+    const box = await locator.boundingBox();
+    const scroller = await page.locator('.cm-scroller').boundingBox();
+    return Math.round((box?.y ?? -1e6) - (scroller?.y ?? 0));
+  };
+  const back = async () => {
+    await page.locator('.cm-scroller').evaluate((s) => (s.scrollTop = 0));
+    await frames(page, 3);
+  };
+  for (const [link, target] of [
+    [page.locator('.md-link', { hasText: 'to x' }).first(), 'Target'],
+    [page.locator('.md-link[data-href]', { hasText: 'to heading' }), 'Far heading'],
+    [page.locator('.md-html .md-link[data-href]', { hasText: 'block to x' }), 'Target'],
+  ] as const) {
+    await link.click({ modifiers: ['ControlOrMeta'] });
+    const y = await top(page.locator('.cm-line', { hasText: target }));
+    expect(y, target).toBeGreaterThanOrEqual(-2);
+    expect(y, target).toBeLessThan(40);
+    expect(await page.evaluate(() => window.__harness.selection())).toEqual([[caret, caret]]);
+    await back();
+  }
+  await idle(page);
+  expect(await sent(page, 'link')).toEqual([]);
+  expect(await sent(page, 'command')).toEqual([]);
+});
+
 /** Texts of the visible markers (tags on a revealed line). */
 const markers = (page: import('@playwright/test').Page) => page.locator('.md-marker').allTextContents();
 

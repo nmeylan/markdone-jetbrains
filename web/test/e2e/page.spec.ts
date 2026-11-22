@@ -139,7 +139,7 @@ test('right click: no browser menu (preventDefault), command contextMenu with vi
   expect(commands[0]).toMatchObject({ from, to: from + 'Second line with words'.length });
 });
 
-test('Ctrl/Cmd-click on a link sends link and does not navigate', async ({ page, guard }) => {
+test('Ctrl/Cmd-click on a link sends link (not for #anchor) and does not navigate', async ({ page, guard }) => {
   void guard;
   await openHarness(page, 'caret here\n\n[ext](https://example.com/x) [rel](docs/a.md) [anchor](#top) <https://auto.example/>\n');
   const url = page.url();
@@ -153,7 +153,7 @@ test('Ctrl/Cmd-click on a link sends link and does not navigate', async ({ page,
   expect(await sent(page, 'link')).toEqual([
     { type: 'link', docId: 'd1', href: 'https://example.com/x', kind: 'external' },
     { type: 'link', docId: 'd1', href: 'docs/a.md', kind: 'relative' },
-    { type: 'link', docId: 'd1', href: '#top', kind: 'anchor' },
+    // `#top` scrolls in the page (html.spec.ts anchors): no `link`.
     { type: 'link', docId: 'd1', href: 'https://auto.example/', kind: 'external' },
   ]);
 });

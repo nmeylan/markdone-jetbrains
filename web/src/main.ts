@@ -11,6 +11,7 @@ import { EditorState, type Extension, type StateEffect, type Text } from '@codem
 import { EditorView, drawSelection, keymap } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
 
+import { findAnchor } from './anchors';
 import { setPathRequester } from './paths';
 import { Controller, type FetchResult, RESTORE_FRAMES, type ViewPort, lookRestoring, movesView } from './controller';
 import { EditMode } from './edit-mode';
@@ -101,9 +102,14 @@ export function afterNextPaint(): Promise<void> {
   );
 }
 
-function linkKind(href: string): 'external' | 'relative' | 'anchor' {
-  if (href.startsWith('#')) return 'anchor';
-  return /^[a-z][a-z0-9+.-]*:/i.test(href) ? 'external' : 'relative';
+/** `#id`: scrolls to its target in the page (the caret does not move); else sends `link`. */
+function followLink(view: EditorView, href: string): void {
+  if (href.startsWith('#')) {
+    const pos = findAnchor(view.state.doc.toString(), href.slice(1));
+    if (pos !== null) view.dispatch({ effects: EditorView.scrollIntoView(pos, { y: 'start' }) });
+    return;
+  }
+  controller.link(href, /^[a-z][a-z0-9+.-]*:/i.test(href) ? 'external' : 'relative');
 }
 
 /** href of the link at `pos`: `[text](url)`, `<url>`, or a bare GFM URL. */
@@ -120,7 +126,8 @@ function linkAt(state: EditorState, pos: number): string | null {
 
 const pageEvents = EditorView.domEventHandlers({
   /*
-   * Ctrl/Cmd-click on a link sends `link` (the page has no <a> elements, so nothing navigates);
+   * Ctrl/Cmd-click on a link sends `link` or scrolls to a `#id` target (the page has no <a>
+   * elements, so nothing navigates);
    * elsewhere `gotoSource` (the IDE switches to Source mode with the caret at `pos`).
    */
   mousedown(event, view) {
@@ -136,7 +143,7 @@ const pageEvents = EditorView.domEventHandlers({
     const dataHref = event.target instanceof Element ? event.target.closest<HTMLElement>('.md-link[data-href]')?.dataset['href'] : undefined;
     if (dataHref !== undefined) {
       event.preventDefault();
-      controller.link(dataHref, linkKind(dataHref));
+      followLink(view, dataHref);
       return true;
     }
     const pos = posAtEvent(view, event);
@@ -144,7 +151,7 @@ const pageEvents = EditorView.domEventHandlers({
     event.preventDefault();
     const href = linkAt(view.state, pos);
     if (href === null) controller.command({ name: 'gotoSource', pos });
-    else controller.link(href, linkKind(href));
+    else followLink(view, href);
     return true;
   },
   /* IDE-native context menu: no browser menu. `table` when the click is in a table. */
