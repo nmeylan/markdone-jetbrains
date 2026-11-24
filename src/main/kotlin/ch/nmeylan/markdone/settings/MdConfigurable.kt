@@ -86,6 +86,10 @@ class MdConfigurable(private val project: Project) : BoundConfigurable(DISPLAY_N
                         .validationOnApply { MdSettings.drawioPatternError(it.text)?.let { message -> error(message) } }
                 }
                 row {
+                    checkBox("Render HTML").bindSelected(settings::html)
+                        .comment("Shows raw HTML through an allowlist sanitizer; it never runs. Off: shows the HTML source.")
+                }
+                row {
                     checkBox("Code highlighting").bindSelected(settings::highlight)
                 }
                 row {

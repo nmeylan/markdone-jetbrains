@@ -139,7 +139,7 @@ test('right click: no browser menu (preventDefault), command contextMenu with vi
   expect(commands[0]).toMatchObject({ from, to: from + 'Second line with words'.length });
 });
 
-test('Ctrl/Cmd-click on a link sends link and does not navigate', async ({ page, guard }) => {
+test('Ctrl/Cmd-click on a link sends link (not for #anchor) and does not navigate', async ({ page, guard }) => {
   void guard;
   await openHarness(page, 'caret here\n\n[ext](https://example.com/x) [rel](docs/a.md) [anchor](#top) <https://auto.example/>\n');
   const url = page.url();
@@ -153,19 +153,24 @@ test('Ctrl/Cmd-click on a link sends link and does not navigate', async ({ page,
   expect(await sent(page, 'link')).toEqual([
     { type: 'link', docId: 'd1', href: 'https://example.com/x', kind: 'external' },
     { type: 'link', docId: 'd1', href: 'docs/a.md', kind: 'relative' },
-    { type: 'link', docId: 'd1', href: '#top', kind: 'anchor' },
+    // `#top` scrolls in the page (html.spec.ts anchors): no `link`.
     { type: 'link', docId: 'd1', href: 'https://auto.example/', kind: 'external' },
   ]);
 });
 
-test('raw HTML never executes and is shown as source', async ({ page, guard }) => {
-  void guard;
+test('raw HTML never executes; HTML blocks render only through the sanitizer', async ({ page, guard }) => {
+  // The sanitizer's inert parse reports the inline handler (it does not run).
+  guard.expectedViolations.push('script-src-attr inline');
   await openHarness(page, readCorpus('security/xss.md'));
+  await expect(page.locator('.md-html img')).toHaveCount(1);
   await frames(page, 2);
   await idle(page);
   expect(await page.evaluate(() => (window as unknown as { __xss?: string }).__xss)).toBeUndefined();
-  // img.cm-widgetBuffer: CodeMirror's own cursor helpers next to widgets.
-  expect(await page.locator('#app script, #app iframe, #app img:not(.cm-widgetBuffer), #app a').count()).toBe(0);
+  expect(await page.locator('#app script, #app iframe, #app a').count()).toBe(0);
+  // img.cm-widgetBuffer: CodeMirror's own cursor helpers next to widgets. An image that is not loaded is a span (placeholder).
+  for (const src of await page.locator('#app img:not(.cm-widgetBuffer)').evaluateAll((els) => els.map((e) => e.getAttribute('src')))) {
+    expect(src).toMatch(/^https:\/\/markdone\.local\//);
+  }
   await expect(page.locator('#app')).toContainText('<script>');
   await expect(page.locator('#app')).toContainText('<iframe');
   await expect(page.locator('.md-html-source').first()).toBeVisible();

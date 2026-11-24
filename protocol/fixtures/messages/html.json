@@ -1,0 +1,24 @@
+{
+  "description": "Protocol 2.8 (raw HTML): IDE messages for L4 on both sides, not a replay (it is in a subfolder: the replay tests read only protocol/fixtures/*.json). `settings` is what the IDE sends with the default settings (`html` on). `invalid` messages must be rejected by the page.",
+  "settings": {
+    "type": "settings",
+    "remoteImages": false,
+    "math": true,
+    "mermaid": true,
+    "highlight": true,
+    "softBreaks": true,
+    "drawio": true,
+    "drawioPattern": "drawio:{path}#{page}",
+    "html": true,
+    "style": "default",
+    "colorTheme": "ide",
+    "doubleClickEdit": false,
+    "vim": false,
+    "vimrc": []
+  },
+  "invalid": [
+    { "type": "settings", "remoteImages": false, "math": true, "mermaid": true, "highlight": true, "softBreaks": true, "drawio": true, "drawioPattern": "drawio:{path}#{page}", "style": "default", "colorTheme": "ide", "doubleClickEdit": false, "vim": false, "vimrc": [] },
+    { "type": "settings", "remoteImages": false, "math": true, "mermaid": true, "highlight": true, "softBreaks": true, "drawio": true, "drawioPattern": "drawio:{path}#{page}", "html": "yes", "style": "default", "colorTheme": "ide", "doubleClickEdit": false, "vim": false, "vimrc": [] },
+    { "type": "settings", "remoteImages": false, "math": true, "mermaid": true, "highlight": true, "softBreaks": true, "drawio": true, "drawioPattern": "drawio:{path}#{page}", "html": null, "style": "default", "colorTheme": "ide", "doubleClickEdit": false, "vim": false, "vimrc": [] }
+  ]
+}

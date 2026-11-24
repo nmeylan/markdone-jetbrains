@@ -154,7 +154,6 @@ interface MdSettings {
     fun getZoom(): Double
     fun zoomReset()
     fun getLargeFileLimitMb(): Int
-    fun setLargeFileLimitMb(value: Int)
 }
 
 /** Settings page (Settings → Tools → Markdown Edit). Use on the EDT. */
@@ -166,11 +165,6 @@ interface MdConfigurable {
     fun isModified(): Boolean
     fun apply()
     fun disposeUIResources()
-}
-
-@Remote("com.intellij.ui.EditorNotificationPanel")
-interface EditorNotificationPanel {
-    fun getText(): String
 }
 
 @Remote("com.intellij.ide.trustedProjects.TrustedProjects")

@@ -4,12 +4,12 @@
  * Rule: the work per update is proportional to the visible range, not to the document.
  * - Inline and line decorations: a ViewPlugin that walks the syntax tree only inside
  *   `view.visibleRanges`.
- * - Block widgets (tables, `$$` math, Mermaid fences, draw.io references; block widgets that replace line breaks must
+ * - Block widgets (tables, `$$` math, Mermaid fences, draw.io references, HTML blocks; block widgets that replace line breaks must
  *   come from a StateField): the field decorates only a window = viewport (sent by a small
  *   ViewPlugin through an effect) plus a margin, plus a margin around the main selection head (so
  *   a jump is covered at once).
  * - Heavy blocks (src/heavy/): inline math widgets and code highlighting marks (highlight.js)
- *   come from the visible-range plugin. KaTeX, Mermaid and highlight.js are lazy chunks, loaded
+ *   come from the visible-range plugin. KaTeX, Mermaid, highlight.js and the HTML sanitizer are lazy chunks, loaded
  *   when the first widget or code block of their kind is drawn.
  *
  * Reveal rule: a line is active when the caret or a selection range touches it. On active
@@ -18,7 +18,8 @@
  *
  * Stable classes (docs/css.md): md-h1..6, md-strong, md-em, md-strike, md-code,
  * md-link, md-marker, md-quote, md-codeblock[data-lang], md-hr, md-bullet, md-list-number,
- * md-task, md-table, md-img, md-frontmatter, md-footnote, md-html-source, md-math,
+ * md-task, md-table, md-img, md-frontmatter, md-footnote, md-html, md-html-source, md-html-<tag>,
+ * md-html-anchor, md-math,
  * md-math-block, md-mermaid, md-mermaid-error, md-drawio, md-drawio-header, md-drawio-body, md-drawio-frame,
  * md-drawio-message, md-drawio-error, md-drawio-pending, hljs-*.
  */
@@ -33,6 +34,7 @@ import { DEFAULT_PATTERN, type DrawioRef, parseDrawioRef } from './drawio-ref';
 import { Lru, hash53, heavyStats, keyOf, lazy } from './heavy/cache';
 import { CodeHighlighter, type LineRange, hljsName } from './heavy/highlight';
 import { type ImageSource, resolveImage } from './images';
+import { type InlineHtml, inlineHtmlOf } from './html-tags';
 import { pathExists, pathsChanged } from './paths';
 import type { Command } from './protocol';
 import { type TableModel, cellAt, tableActionFor, tableModel } from './table-model';
@@ -124,6 +126,30 @@ class HrWidget extends WidgetType {
   }
 }
 
+/** `<br>` in a paragraph or heading: a line break. */
+class HtmlBrWidget extends WidgetType {
+  override eq(): boolean {
+    return true;
+  }
+  toDOM(): HTMLElement {
+    const span = document.createElement('span');
+    span.appendChild(document.createElement('br'));
+    return span;
+  }
+}
+
+/** Empty `<a id>`/`<a name>`: a small anchor icon (CSS). */
+class HtmlAnchorWidget extends WidgetType {
+  override eq(): boolean {
+    return true;
+  }
+  toDOM(): HTMLElement {
+    const span = document.createElement('span');
+    span.className = 'md-html-anchor';
+    return span;
+  }
+}
+
 class ImageWidget extends WidgetType {
   constructor(
     readonly source: ImageSource,
@@ -181,7 +207,7 @@ export const refresh = StateEffect.define<null>();
  * does not render (math: the `$` markers as `md-marker`; Mermaid: a code block; code: no
  * highlighting), and its lazy chunk is not loaded.
  */
-const features = { math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true };
+const features = { math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, html: true };
 
 /** Template of the `drawio:` line (`settings.drawioPattern`). */
 let drawioPattern = DEFAULT_PATTERN;
@@ -203,6 +229,8 @@ export interface RenderSettings {
   drawio: boolean;
   /** Template of the `drawio:` line, e.g. `drawio:{path}#{page}`. */
   drawioPattern: string;
+  /** Off: raw HTML (blocks and inline) shows as source. */
+  html: boolean;
 }
 
 /**
@@ -218,7 +246,8 @@ export function setRenderSettings(s: RenderSettings): boolean {
     s.highlight === features.highlight &&
     s.softBreaks === features.softBreaks &&
     s.drawio === features.drawio &&
-    s.drawioPattern === drawioPattern
+    s.drawioPattern === drawioPattern &&
+    s.html === features.html
   ) {
     return false;
   }
@@ -229,6 +258,7 @@ export function setRenderSettings(s: RenderSettings): boolean {
   features.softBreaks = s.softBreaks;
   features.drawio = s.drawio;
   drawioPattern = s.drawioPattern;
+  features.html = s.html;
   generation++;
   return true;
 }
@@ -270,11 +300,12 @@ class TableWidget extends WidgetType {
   constructor(
     readonly source: string,
     readonly model: TableModel,
+    readonly html: boolean,
   ) {
     super();
   }
   override eq(other: TableWidget): boolean {
-    return other.source === this.source;
+    return other.source === this.source && other.html === this.html;
   }
   override get estimatedHeight(): number {
     // Default theme: ~31.4 px per row + the wrapper padding.
@@ -317,6 +348,10 @@ class TableWidget extends WidgetType {
         const align = model.aligns[c];
         if (align) td.style.textAlign = align;
         for (const seg of cell.segments) {
+          if ('br' in seg) {
+            td.appendChild(document.createElement('br'));
+            continue;
+          }
           if (!seg.cls) {
             td.appendChild(document.createTextNode(seg.text));
             continue;
@@ -474,6 +509,81 @@ class MermaidWidget extends WidgetType {
   }
 }
 
+/* ---------- HTML blocks (lazy chunk src/heavy/html.ts) ---------- */
+
+type HtmlModule = typeof import('./heavy/html');
+let htmlModule: HtmlModule | null = null;
+const htmlLoad = lazy(() =>
+  import('./heavy/html').then((m) => {
+    heavyStats.chunks.push('html');
+    return (htmlModule = m);
+  }),
+);
+
+class HtmlWidget extends WidgetType {
+  constructor(
+    readonly src: string,
+    readonly docId: string,
+    readonly remoteImages: boolean,
+  ) {
+    super();
+  }
+  override eq(other: HtmlWidget): boolean {
+    return other.src === this.src && other.docId === this.docId && other.remoteImages === this.remoteImages;
+  }
+  override get estimatedHeight(): number {
+    return heights.get(`H${keyOf(this.src)}`) ?? -1;
+  }
+  toDOM(view: EditorView): HTMLElement {
+    const el = document.createElement('div');
+    el.className = 'md-html';
+    // As the table widget: a click focuses the block, so the editor leaves the selection inside it alone.
+    el.tabIndex = -1;
+    if (htmlModule) {
+      this.fill(view, el, htmlModule);
+      return el;
+    }
+    // First HTML block of the session: the source until the sanitizer is loaded.
+    el.classList.add('md-html-source');
+    el.textContent = this.src;
+    void htmlLoad().then((m) => {
+      if (el.isConnected) this.fill(view, el, m);
+    }, warnLoad);
+    return el;
+  }
+  /** The sanitized block in `el`; the source (`md-html-source`) when the sanitizer refuses it. */
+  private fill(view: EditorView, el: HTMLElement, m: HtmlModule): void {
+    const frag = m.sanitizeHtml(this.src, this.docId, this.remoteImages);
+    heavyStats.htmlBuilds++;
+    if (!frag) {
+      el.classList.add('md-html-source');
+      el.textContent = this.src;
+      return;
+    }
+    // Both set: CSS keeps the aspect (`height: auto`).
+    for (const img of frag.querySelectorAll('img[width][height]')) img.removeAttribute('height');
+    el.classList.remove('md-html-source');
+    el.textContent = '';
+    el.append(frag);
+    // `load`, `error` and `toggle` do not bubble: listen in the capture phase.
+    const key = `H${keyOf(this.src)}`;
+    for (const type of ['load', 'error', 'toggle']) el.addEventListener(type, () => measured(view, el, key), true);
+    measured(view, el, key);
+  }
+  /*
+   * As the table widget: while the page waits for a double-click, a click does not move the caret
+   * into the block (text can be selected). A click on a `summary` always goes to the browser (it
+   * toggles its `details`); Ctrl/Cmd-clicks go to the page handler (links).
+   */
+  override ignoreEvent(event: Event): boolean {
+    if (event.type !== 'mousedown' || (event as MouseEvent).button !== 0 || !(event.target instanceof HTMLElement)) return false;
+    if ((event as MouseEvent).ctrlKey || (event as MouseEvent).metaKey) return false;
+    if (event.target.closest('summary')) return true;
+    const view = EditorView.findFromDOM(event.target.closest<HTMLElement>('.cm-editor') ?? event.target);
+    return view?.state.facet(awaitingDoubleClick) ?? false;
+  }
+}
+
 type DrawioModule = typeof import('./heavy/drawio');
 let drawioModule: DrawioModule | null = null;
 const drawioLoad = lazy(() =>
@@ -612,6 +722,8 @@ export function inlineCodePath(state: EditorState, node: SyntaxNode): string | n
 const hide = Decoration.replace({});
 const bullet = Decoration.replace({ widget: new BulletWidget() });
 const hr = Decoration.replace({ widget: new HrWidget() });
+const htmlBr = Decoration.replace({ widget: new HtmlBrWidget() });
+const htmlAnchor = Decoration.replace({ widget: new HtmlAnchorWidget() });
 const mark = (cls: string) => Decoration.mark({ class: cls });
 const marks = {
   Emphasis: mark('md-em'),
@@ -699,6 +811,25 @@ function buildInline(view: EditorView, code: CodeHighlighter, docChanged: boolea
   const seen = new Set<number>();
   let nodes = 0;
   const tree = syntaxTree(state);
+  // Inline HTML by parent block start, then by tag start: paired once per block per build.
+  const htmlBlocks = new Map<number, Map<number, InlineHtml>>();
+  // Pairs (by open tag start) whose content mark is added.
+  const htmlMarked = new Set<number>();
+  const inlineHtml = (tag: SyntaxNode): InlineHtml | undefined => {
+    let block = tag.parent;
+    while (block && block.name !== 'Paragraph' && headingLevel(block.name) === 0) block = block.parent;
+    if (!block) return undefined;
+    let tags = htmlBlocks.get(block.from);
+    if (!tags) {
+      tags = new Map();
+      for (const h of inlineHtmlOf(block, (a, b) => state.doc.sliceString(a, b))) {
+        tags.set(h.open.from, h);
+        if ('close' in h) tags.set(h.close.from, h);
+      }
+      htmlBlocks.set(block.from, tags);
+    }
+    return tags.get(tag.from);
+  };
   for (const { from: vFrom, to: vTo } of view.visibleRanges) {
     tree.iterate({
       from: vFrom,
@@ -880,12 +1011,20 @@ function buildInline(view: EditorView, code: CodeHighlighter, docChanged: boolea
           case 'FrontMatterMark':
             out.push(marks.marker.range(from, to));
             return;
+          case 'HTMLTag': {
+            const h = features.html ? inlineHtml(ref.node) : undefined;
+            if (h) {
+              inlineHtmlDecorations(state, reveal, h, from, htmlMarked, out);
+              return false;
+            }
+            if (to > from) out.push(marks.html.range(from, to));
+            return false;
+          }
           case 'HTMLBlock':
-          case 'HTMLTag':
           case 'Comment':
           case 'CommentBlock':
           case 'ProcessingInstructionBlock':
-            // Raw HTML: always source text, never rendered.
+            // Raw HTML shown as source text (an HTML block is rendered by the block field).
             if (to > from) out.push(marks.html.range(from, to));
             return false;
         }
@@ -897,6 +1036,46 @@ function buildInline(view: EditorView, code: CodeHighlighter, docChanged: boolea
   stats.lastBuildNodes = nodes;
   stats.maxBuildNodes = Math.max(stats.maxBuildNodes, nodes);
   return Decoration.set(out, true);
+}
+
+/**
+ * Decorations of the inline HTML construct `h` for its tag at `from`. Tags follow the reveal rule of
+ * their own line, as markers; the content mark of a pair stays (added once, `marked`). A widget
+ * never replaces a line break.
+ */
+function inlineHtmlDecorations(state: EditorState, reveal: Reveal, h: InlineHtml, from: number, marked: Set<number>, out: Range<Decoration>[]): void {
+  const oneLine = (a: number, b: number) => state.doc.lineAt(a).to >= b;
+  switch (h.kind) {
+    case 'br':
+    case 'img': {
+      const { from: a, to: b } = h.open;
+      if (reveal.at(a) || !oneLine(a, b)) marker(reveal, a, b, out);
+      else if (h.kind === 'br') out.push(htmlBr.range(a, b));
+      else out.push(Decoration.replace({ widget: new ImageWidget(imageSource(state.facet(docIdFacet), h.src), h.alt) }).range(a, b));
+      return;
+    }
+    case 'anchor': {
+      // Both tags with the open tag.
+      if (from !== h.open.from) return;
+      if (reveal.at(from) || !oneLine(from, h.close.to)) {
+        marker(reveal, h.open.from, h.open.to, out);
+        marker(reveal, h.close.from, h.close.to, out);
+      } else {
+        out.push(htmlAnchor.range(from, h.close.to));
+      }
+      return;
+    }
+    case 'mark':
+    case 'link': {
+      const tag = from === h.open.from ? h.open : h.close;
+      marker(reveal, tag.from, tag.to, out);
+      if (marked.has(h.open.from) || h.open.to >= h.close.from) return;
+      marked.add(h.open.from);
+      const deco = h.kind === 'mark' ? markOf(h.cls) : Decoration.mark({ class: 'md-link', attributes: { 'data-href': h.href } });
+      out.push(deco.range(h.open.to, h.close.from));
+      return;
+    }
+  }
 }
 
 function linkDecorations(reveal: Reveal, link: SyntaxNode, out: Range<Decoration>[]): void {
@@ -991,8 +1170,9 @@ function around(state: EditorState, from: number, to: number): Win {
 }
 
 /*
- * Table models, LRU keyed by `<length>:<53-bit hash>` of the table source (the model is relative
- * to the table start, so it does not depend on the position). No source strings are kept as keys.
+ * Table models, LRU keyed by the `html` setting and `<length>:<53-bit hash>` of the table source
+ * (the model is relative to the table start, so it does not depend on the position). No source
+ * strings are kept as keys.
  * Bound: at most TABLE_CACHE_ENTRIES models and TABLE_CACHE_CHARS source characters in total (a
  * model is about the size of its source); a table larger than the char bound is not cached.
  */
@@ -1002,7 +1182,7 @@ const tableCache = new Map<string, { model: TableModel; chars: number }>();
 let tableCacheChars = 0;
 
 function modelOf(state: EditorState, table: SyntaxNode, source: string): TableModel {
-  const key = `${source.length}:${hash53(source)}`;
+  const key = `${features.html ? 'h' : 's'}${source.length}:${hash53(source)}`;
   const hit = tableCache.get(key);
   if (hit) {
     // Most recently used last.
@@ -1010,7 +1190,7 @@ function modelOf(state: EditorState, table: SyntaxNode, source: string): TableMo
     tableCache.set(key, hit);
     return hit.model;
   }
-  const model = tableModel(table, (a, b) => state.doc.sliceString(a, b));
+  const model = tableModel(table, (a, b) => state.doc.sliceString(a, b), features.html);
   const chars = source.length;
   if (chars > TABLE_CACHE_CHARS) return model;
   while (tableCache.size >= TABLE_CACHE_ENTRIES || tableCacheChars + chars > TABLE_CACHE_CHARS) {
@@ -1025,7 +1205,7 @@ function modelOf(state: EditorState, table: SyntaxNode, source: string): TableMo
 
 function tableWidget(state: EditorState, table: SyntaxNode): Decoration {
   const source = state.doc.sliceString(table.from, table.to);
-  return Decoration.replace({ widget: new TableWidget(source, modelOf(state, table, source)), block: true });
+  return Decoration.replace({ widget: new TableWidget(source, modelOf(state, table, source), features.html), block: true });
 }
 
 /** Longest paragraph that can be a draw.io reference. */
@@ -1043,9 +1223,17 @@ function drawioWidget(state: EditorState, para: SyntaxNode): Decoration | null {
   return Decoration.replace({ widget: new DrawioWidget(docId, ref, darkTheme, version), block: true });
 }
 
-/** Block widget of a table, a `$$` block or a Mermaid fence; null for other nodes. */
+/** Block widget of a table, a `$$` block, a Mermaid fence or an HTML block; null for other nodes. */
 function blockWidget(state: EditorState, node: SyntaxNode): Decoration | null {
   if (node.name === 'Table') return tableWidget(state, node);
+  if (node.name === 'HTMLBlock') {
+    if (!features.html) return null;
+    const src = blockText(state, node, node.from, node.to);
+    const docId = state.facet(docIdFacet);
+    // Sanitizer loaded and the block refused: the source, as other raw HTML.
+    if (htmlModule && !htmlModule.rendersHtml(src, docId, remoteImages)) return null;
+    return Decoration.replace({ widget: new HtmlWidget(src, docId, remoteImages), block: true });
+  }
   if (node.name === 'BlockMath') {
     if (!features.math) return null;
     const src = mathSource(state, node);
@@ -1100,7 +1288,7 @@ function buildTables(state: EditorState, windows: Win[]): DecorationSet {
       to: w.to,
       enter: (ref) => {
         nodes++;
-        if (ref.name === 'Table' || ref.name === 'BlockMath' || ref.name === 'FencedCode') {
+        if (ref.name === 'Table' || ref.name === 'BlockMath' || ref.name === 'FencedCode' || ref.name === 'HTMLBlock') {
           if (!done.has(ref.from) && !touches(state, ref.from, ref.to)) {
             const deco = blockWidget(state, ref.node);
             if (deco) out.push(deco.range(ref.from, ref.to));
@@ -1239,15 +1427,17 @@ export function tableAtEvent(view: EditorView, event: MouseEvent): { from: numbe
   return null;
 }
 
-/** Document position of a mouse event; a rendered table cell maps to its source position. */
+/** Document position of a mouse event; a rendered table cell maps to its source position, a rendered HTML block to its start. */
 export function posAtEvent(view: EditorView, event: MouseEvent): number | null {
+  const html = event.target instanceof Element ? event.target.closest<HTMLElement>('.md-html') : null;
+  if (html && view.contentDOM.contains(html)) return view.posAtDOM(html);
   return widgetCell(view, event.target)?.pos ?? view.posAtCoords({ x: event.clientX, y: event.clientY });
 }
 
 /**
  * Clicks: check boxes toggle `[ ]`/`[x]`; table "+"/"×" buttons send `tableAction`; a click on a
  * table cell puts the caret at the cell's source (the table then shows its source); a click
- * on a formula or a diagram puts the caret at its start.
+ * on a formula, a diagram or an HTML block puts the caret at its start.
  * Ctrl/Cmd-clicks are left to the page handler (link / gotoSource).
  */
 function clicks(command: (c: Command) => void): Extension {
@@ -1293,8 +1483,8 @@ function clicks(command: (c: Command) => void): Extension {
         event.preventDefault();
         return true;
       }
-      // A rendered formula or diagram: the caret goes to its start (the block then shows its source).
-      const heavy = target.closest('.md-math, .md-mermaid') ?? target.closest('.md-drawio-header')?.closest('.md-drawio');
+      // A rendered formula, diagram or HTML block: the caret goes to its start (the block then shows its source).
+      const heavy = target.closest('.md-math, .md-mermaid, .md-html') ?? target.closest('.md-drawio-header')?.closest('.md-drawio');
       if (heavy) {
         view.dispatch({ selection: { anchor: view.posAtDOM(heavy) } });
         view.focus();

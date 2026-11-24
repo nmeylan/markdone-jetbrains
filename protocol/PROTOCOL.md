@@ -1,4 +1,4 @@
-# IDE ↔ page protocol (version 2.7)
+# IDE ↔ page protocol (version 2.8)
 
 Owner: orchestrator. Both sides implement this contract. A change needs a human checkpoint
 (PLAN.md §8.7 item 4). Fixtures in `protocol/fixtures/*.json` replay these messages on both
@@ -119,7 +119,7 @@ Through `patch`:
 Through `link`:
 
 ```ts
-{ type: "link", docId: string, href: string, kind: "external" | "relative" | "anchor" }
+{ type: "link", docId: string, href: string, kind: "external" | "relative" | "anchor" }   // "anchor": 2.8: no longer sent by the page; the IDE still accepts it
 ```
 
 Through `command`:
@@ -165,6 +165,7 @@ Through `command`:
                     softBreaks: boolean,                                  // single line feed: line break (true, default) or space
                     drawio: boolean,                                      // 2.7: render draw.io diagrams (default true)
                     drawioPattern: string,                                // 2.7: template of the `drawio:` line, 1..100 chars (default "drawio:{path}#{page}")
+                    html: boolean,                                        // 2.8: render raw HTML through the allowlist sanitizer, in all projects (default true); off: HTML shows as source
                     style: "default" | "compact" | "serif",               // M5 built-in style (default "default")
                     doubleClickEdit: boolean,                             // 2.5: editable only after a double-click (default false)
                     vim: boolean,                                         // 2.5: Vim key bindings (default false)

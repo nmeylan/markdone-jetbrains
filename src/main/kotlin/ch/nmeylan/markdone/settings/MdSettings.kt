@@ -45,6 +45,7 @@ class MdSettings : SimplePersistentStateComponent<MdSettings.SettingsState>(Sett
         var softBreaks by property(true)
         var drawio by property(true)
         var drawioPattern by string(DEFAULT_DRAWIO_PATTERN)
+        var html by property(true)
         var doubleClickEdit by property(false)
         var vim by property(false)
         var openInEditMode by property(false)
@@ -152,6 +153,15 @@ class MdSettings : SimplePersistentStateComponent<MdSettings.SettingsState>(Sett
         set(value) {
             if (value == drawioPattern) return
             state.drawioPattern = value
+            changed()
+        }
+
+    /** On: raw HTML shows rendered through the allowlist sanitizer (all projects). Off: it shows as source text. */
+    var html: Boolean
+        get() = state.html
+        set(value) {
+            if (value == html) return
+            state.html = value
             changed()
         }
 

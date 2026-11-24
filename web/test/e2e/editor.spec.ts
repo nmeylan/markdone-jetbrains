@@ -7,7 +7,8 @@ import { frames, hugeText, sent, stableTopLine } from './helpers';
  */
 
 test('zero change: every corpus file after open, activate, scroll, hide/show and re-activate', async ({ page, guard }) => {
-  void guard;
+  // HTML blocks of security/*.md: the sanitizer's inert parse reports inline handlers and <base href> (nothing runs).
+  guard.expectedViolations.push('script-src-attr inline', 'base-uri https://evil.example/');
   test.setTimeout(120_000);
   await gotoHarness(page);
   const files = corpusFiles();

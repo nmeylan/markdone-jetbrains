@@ -21,7 +21,7 @@ function tables(text: string): { node: SyntaxNode; model: TableModel }[] {
   return out;
 }
 
-const cellTexts = (m: TableModel) => m.rows.map((r) => r.cells.map((c) => c.segments.map((s) => s.text).join('')));
+const cellTexts = (m: TableModel) => m.rows.map((r) => r.cells.map((c) => c.segments.map((s) => ('br' in s ? '\n' : s.text)).join('')));
 
 describe('table model', () => {
   it('cells, header row 0, alignment row not a row, alignments', () => {
@@ -70,6 +70,32 @@ describe('table model', () => {
     expect(m.rows[1]?.cells[0]?.segments).toEqual([{ text: 'e', cls: 'md-em' }]);
     expect(m.rows[1]?.cells[1]?.segments).toEqual([{ text: 'f', cls: 'md-strike' }]);
     expect(m.rows[1]?.cells[2]?.pos).toBe(m.rows[1]?.to);
+  });
+
+  it('inline HTML: <br>, format pairs, <a id>, <a href>; an unmatched tag or <img> stays source', () => {
+    const t = '| A | B |\n|---|---|\n| x<br>y | <kbd>Ctrl</kbd>+C |\n| <a id="top"></a>T | <a href="#t">go</a> |\n| <b>x | <img src="a.png"> <b onclick="f()">y</b> |\n';
+    const m = tables(t)[0]?.model as TableModel;
+    expect(m.rows[1]?.cells[0]?.segments).toEqual([{ text: 'x', cls: '' }, { br: true }, { text: 'y', cls: '' }]);
+    expect(m.rows[1]?.cells[1]?.segments).toEqual([
+      { text: 'Ctrl', cls: 'md-html-kbd' },
+      { text: '+C', cls: '' },
+    ]);
+    expect(m.rows[2]?.cells[0]?.segments).toEqual([
+      { text: '', cls: 'md-html-anchor' },
+      { text: 'T', cls: '' },
+    ]);
+    expect(m.rows[2]?.cells[1]?.segments).toEqual([{ text: 'go', cls: 'md-link' }]);
+    expect(m.rows[3]?.cells[0]?.segments).toEqual([
+      { text: '<b>', cls: 'md-html-source' },
+      { text: 'x', cls: '' },
+    ]);
+    expect(m.rows[3]?.cells[1]?.segments).toEqual([
+      { text: '<img src="a.png">', cls: 'md-html-source' },
+      { text: ' ', cls: '' },
+      { text: '<b onclick="f()">', cls: 'md-html-source' },
+      { text: 'y', cls: '' },
+      { text: '</b>', cls: 'md-html-source' },
+    ]);
   });
 
   it('table in a blockquote: alignment and cells without the quote marks', () => {

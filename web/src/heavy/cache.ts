@@ -81,6 +81,8 @@ export const heavyStats = {
   mermaidErrors: 0,
   /** Weight of the Mermaid cache (serialized SVG chars). */
   mermaidCacheWeight: 0,
+  /** HTML block widgets built (one sanitizer call each). */
+  htmlBuilds: 0,
   /** Code blocks highlighted (cache misses), and where: in a view update or in an idle callback. */
   hljsHighlights: 0,
   hljsSync: 0,
