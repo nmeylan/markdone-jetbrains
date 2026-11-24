@@ -33,8 +33,10 @@ sealed interface PageMessage {
 
     /** `toggleMode`, `find`, `undo`, `redo`, `zoomIn`, `zoomOut` or `zoomReset`. */
     data class Command(override val docId: String, val name: String) : ForDoc
+    /** [tableSelection]: text in a rendered table is selected; Copy copies what the page shows. */
     data class ContextMenu(
         override val docId: String, val x: Double, val y: Double, val from: Int, val to: Int, val table: TableCell? = null,
+        val tableSelection: Boolean = false,
     ) : ForDoc
 
     data class TableAction(override val docId: String, val action: String, val cell: TableCell) : ForDoc
@@ -167,14 +169,17 @@ object PageMessages {
             in SIMPLE_COMMANDS -> if (hasKeys(obj, "type", "docId", "name")) PageMessage.Command(docId, name!!) else null
             "contextMenu" -> {
                 val withTable = obj.has("table")
-                if (!hasKeys(obj, "type", "docId", "name", "x", "y", "from", "to", *(if (withTable) arrayOf("table") else emptyArray()))) return null
+                val tableSelection = obj.has("tableSelection")
+                val optional = listOfNotNull("table".takeIf { withTable }, "tableSelection".takeIf { tableSelection })
+                if (!hasKeys(obj, "type", "docId", "name", "x", "y", "from", "to", *optional.toTypedArray())) return null
+                if (tableSelection && obj.get("tableSelection") != JsonPrimitive(true)) return null
                 val x = coordinate(obj, "x") ?: return null
                 val y = coordinate(obj, "y") ?: return null
                 val from = offset(obj, "from") ?: return null
                 val to = offset(obj, "to")?.takeIf { it >= from } ?: return null
                 val table = if (withTable) (obj.get("table") as? JsonObject)
                     ?.takeIf { hasKeys(it, "from", "to", "row", "column") }?.let(::tableCell) ?: return null else null
-                PageMessage.ContextMenu(docId, x, y, from, to, table)
+                PageMessage.ContextMenu(docId, x, y, from, to, table, tableSelection)
             }
             "tableAction" -> {
                 if (!hasKeys(obj, "type", "docId", "name", "action", "from", "to", "row", "column")) return null

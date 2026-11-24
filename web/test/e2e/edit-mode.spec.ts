@@ -1,5 +1,5 @@
 import { expect, gotoHarness, test } from './fixtures';
-import { frames } from './helpers';
+import { frames, sent } from './helpers';
 
 /* L2 edit start (protocol 2.5): `doubleClickEdit` and `vim`. */
 
@@ -183,6 +183,35 @@ test('double-click edit on: text in a rendered table and in a code block can be 
   expect(await drag('.md-table td:has-text("one two")')).toBe('one two');
   await expect(page.locator('.md-table')).toHaveCount(1);
   expect(await editable(page)).toBe('false');
+});
+
+test('double-click edit on: Ctrl+C on a rendered table selection copies the shown text and HTML; right-click sends tableSelection', async ({ page, context, guard }) => {
+  void guard;
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'https://markdone.local' });
+  await gotoHarness(page);
+  await page.evaluate(() => window.__harness.load('d1', 'text\n\n| A | **B** |\n| - | - |\n| 1 | 2 |\n'));
+  await settings(page, { doubleClickEdit: true });
+  const a = await page.locator('.md-table th').first().boundingBox();
+  const two = await page.locator('.md-table td').last().boundingBox();
+  if (!a || !two) throw new Error('no cell');
+  await page.mouse.move(a.x + 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(two.x + two.width - 2, two.y + two.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await frames(page, 2);
+  await page.keyboard.press('Control+c');
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('A\tB\n1\t2');
+  const html = await page.evaluate(async () => {
+    const item = (await navigator.clipboard.read())[0];
+    return item?.types.includes('text/html') ? (await item.getType('text/html')).text() : '';
+  });
+  expect(html).toContain('<table');
+  expect(html).toContain('<td');
+  await page.locator('.md-table td').last().click({ button: 'right' });
+  await frames(page, 2);
+  const menus = (await sent(page, 'command')).filter((c) => c['name'] === 'contextMenu');
+  expect(menus.at(-1)?.['tableSelection']).toBe(true);
+  await expect(page.locator('.md-table')).toHaveCount(1);
 });
 
 test('double-click edit on: a click in the edited block keeps the edit; a click in another block ends it', async ({ page, guard }) => {

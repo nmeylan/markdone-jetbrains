@@ -254,6 +254,15 @@ export function setDarkTheme(dark: boolean): boolean {
   return true;
 }
 
+/** `true` when the browser selection is not empty and both its ends are in the same rendered table. */
+export function hasTableSelection(): boolean {
+  const sel = document.getSelection();
+  if (!sel || sel.isCollapsed || !sel.anchorNode || !sel.focusNode) return false;
+  const wrapOf = (n: Node): Element | null => (n instanceof Element ? n : n.parentElement)?.closest('.md-table-wrap') ?? null;
+  const wrap = wrapOf(sel.anchorNode);
+  return wrap !== null && wrap === wrapOf(sel.focusNode);
+}
+
 /** Class of the hover buttons of the table widget (data-kind, data-index). */
 const TABLE_BUTTON = 'md-table-btn';
 
@@ -344,6 +353,8 @@ class TableWidget extends WidgetType {
    * cell text can be selected and copied and the table stays rendered. The "+"/"×" buttons still get it.
    */
   override ignoreEvent(event: Event): boolean {
+    // A selection in the rendered table: the browser copies what the user sees (HTML and tab-separated text).
+    if (event.type === 'copy') return hasTableSelection();
     if (event.type !== 'mousedown' || (event as MouseEvent).button !== 0 || !(event.target instanceof HTMLElement)) return false;
     if (event.target.closest(`.${TABLE_BUTTON}`)) return false;
     // Ctrl/Cmd-click on a file path opens the file (main.ts).

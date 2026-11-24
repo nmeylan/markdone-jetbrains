@@ -71,6 +71,7 @@ export type PageMessage =
       from: number;
       to: number;
       table?: { from: number; to: number; row: number; column: number };
+      tableSelection?: true;
     }
   | { type: 'command'; docId: string; name: 'tableAction'; action: TableAction; from: number; to: number; row: number; column: number }
   | { type: 'command'; docId: string; name: 'gotoSource'; pos: number }

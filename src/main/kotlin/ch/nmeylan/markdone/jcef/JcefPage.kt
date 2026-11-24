@@ -115,6 +115,8 @@ class JcefPage private constructor(
         browser.cefBrowser.reloadIgnoreCache()
     }
 
+    override fun copySelection() = browser.cefBrowser.mainFrame.copy()
+
     override fun dispose() = Disposer.dispose(disposable)
 
     companion object {

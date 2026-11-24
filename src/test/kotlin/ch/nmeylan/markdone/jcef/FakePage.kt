@@ -16,6 +16,7 @@ class FakePage(
     val sent = mutableListOf<JsonObject>()
     var disposed = false
     var reloads = 0
+    var copies = 0
     override val component: JComponent = JPanel()
 
     override fun send(message: JsonObject) {
@@ -26,6 +27,10 @@ class FakePage(
 
     override fun reload() {
         reloads++
+    }
+
+    override fun copySelection() {
+        copies++
     }
 
     override fun dispose() {

@@ -779,7 +779,10 @@ class SharedBrowserService : Disposable {
         val actions = ActionManager.getInstance()
         val group = actions.getAction(CONTEXT_MENU_GROUP) as? ActionGroup ?: return
         val length = doc.document.textLength
-        val selection = PageSelection(doc.source.project, doc.document, sync, message.from.coerceAtMost(length), message.to.coerceAtMost(length))
+        val selection = PageSelection(
+            doc.source.project, doc.document, sync, message.from.coerceAtMost(length), message.to.coerceAtMost(length),
+            if (message.tableSelection) page::copySelection else null,
+        )
         val table = message.table?.takeIf { it.to <= length }?.let { PageTable(doc.source.project, doc.document, it.from, it.to, it.row, it.column) }
         val menu = actions.createActionPopupMenu(ActionPlaces.getPopupPlace(CONTEXT_MENU_GROUP), group)
         menu.setTargetComponent(page.component)

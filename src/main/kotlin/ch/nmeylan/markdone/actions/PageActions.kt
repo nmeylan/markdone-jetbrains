@@ -18,8 +18,11 @@ import java.awt.datatransfer.StringSelection
 /**
  * The page's main selection (`Document` offsets) when the Edit-mode context menu opened. A range marker
  * keeps [from]..[to] right when the document changes while the menu is open.
+ * [copyRendered] is set when text in a rendered table is selected: Copy then copies what the page shows.
  */
-class PageSelection(val project: Project?, val document: Document, val sync: DocumentSync, from: Int, to: Int) {
+class PageSelection(
+    val project: Project?, val document: Document, val sync: DocumentSync, from: Int, to: Int, val copyRendered: (() -> Unit)? = null,
+) {
     private val marker = document.createRangeMarker(from, to)
 
     /** `false` when a document change removed the range. */
@@ -43,6 +46,7 @@ class PageSelection(val project: Project?, val document: Document, val sync: Doc
  */
 object PageClipboard {
     fun copy(s: PageSelection) {
+        s.copyRendered?.let { return it() }
         if (!s.isValid || s.from >= s.to) return
         CopyPasteManager.getInstance().setContents(StringSelection(s.document.getText(TextRange(s.from, s.to))))
     }
@@ -100,7 +104,7 @@ class PageCutAction : PageAction() {
 }
 
 class PageCopyAction : PageAction() {
-    override fun isEnabled(s: PageSelection) = s.from < s.to
+    override fun isEnabled(s: PageSelection) = s.from < s.to || s.copyRendered != null
     override fun perform(s: PageSelection) = PageClipboard.copy(s)
 }
 

@@ -40,6 +40,23 @@ class PageActionsTest : BasePlatformTestCase() {
         assertTrue(view.sent.isEmpty())
     }
 
+    fun testCopyOfARenderedTableSelectionRunsThePageCopy() {
+        val s = selection("a **bold** b", 3, 3)
+        var copies = 0
+        val rendered = PageSelection(project, s.document, s.sync, 3, 3) { copies++ }
+        val action = PageCopyAction()
+        val e = com.intellij.testFramework.TestActionEvent.createTestEvent(
+            action,
+            com.intellij.openapi.actionSystem.impl.SimpleDataContext.builder().add(PageSelection.KEY, rendered).build(),
+        )
+        action.update(e)
+        assertTrue("Empty source range, table selection: Copy enabled", e.presentation.isEnabled)
+        CopyPasteManager.getInstance().setContents(StringSelection("before"))
+        PageClipboard.copy(rendered)
+        assertEquals(1, copies)
+        assertEquals("before", clipboard())
+    }
+
     fun testCutRemovesTheRangeAndSendsAChange() {
         val s = selection("a **bold** b", 2, 10)
         PageClipboard.cut(s)

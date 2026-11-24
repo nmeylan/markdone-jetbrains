@@ -166,6 +166,17 @@ class PageMessagesTest {
     }
 
     @Test
+    fun contextMenuWithTableSelection() {
+        fun cm(value: String) =
+            PageMessages.parse("command", """{"type":"command","docId":"$id","name":"contextMenu","x":1,"y":2,"from":3,"to":3,"tableSelection":$value}""")
+        assertEquals(PageMessage.ContextMenu(id, 1.0, 2.0, 3, 3, tableSelection = true), cm("true"))
+        assertNull(cm("false"))
+        assertNull(cm(""""true"""))
+        assertNull(cm("1"))
+        assertNull(cm("null"))
+    }
+
+    @Test
     fun tableAction() {
         fun ta(body: String) = PageMessages.parse("command", """{"type":"command","docId":"$id","name":"tableAction",$body}""")
         for (action in PageMessages.TABLE_ACTIONS) {

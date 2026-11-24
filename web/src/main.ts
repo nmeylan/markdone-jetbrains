@@ -15,7 +15,7 @@ import { setPathRequester } from './paths';
 import { Controller, type FetchResult, RESTORE_FRAMES, type ViewPort, lookRestoring, movesView } from './controller';
 import { EditMode } from './edit-mode';
 import { markdownLanguage } from './language';
-import { drawioFileChanged, livePreview, posAtEvent, refresh, setDarkTheme, setRenderSettings, tableAtEvent, withCurrentSettings } from './live-preview';
+import { drawioFileChanged, hasTableSelection, livePreview, posAtEvent, refresh, setDarkTheme, setRenderSettings, tableAtEvent, withCurrentSettings } from './live-preview';
 import { type IdeMessage, PROTOCOL_VERSION, type PageMessage, hostFunction, validateIdeMessage } from './protocol';
 import { applyUserCss, editorTheme } from './theme';
 
@@ -140,12 +140,23 @@ const pageEvents = EditorView.domEventHandlers({
     else controller.link(href, linkKind(href));
     return true;
   },
-  /* IDE-native context menu: no browser menu. `table` when the click is in a table. */
+  /*
+   * IDE-native context menu: no browser menu. `table` when the click is in a table; `tableSelection`
+   * when text in a rendered table is selected (Copy then copies what the user sees).
+   */
   contextmenu(event, view) {
     event.preventDefault();
     const { from, to } = view.state.selection.main;
     const table = tableAtEvent(view, event);
-    controller.command({ name: 'contextMenu', x: Math.round(event.clientX), y: Math.round(event.clientY), from, to, ...(table ? { table } : {}) });
+    controller.command({
+      name: 'contextMenu',
+      x: Math.round(event.clientX),
+      y: Math.round(event.clientY),
+      from,
+      to,
+      ...(table ? { table } : {}),
+      ...(hasTableSelection() ? { tableSelection: true as const } : {}),
+    });
     return true;
   },
 });

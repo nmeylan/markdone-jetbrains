@@ -16,6 +16,9 @@ interface PageHost : WebView {
     /** Loads the page again (new CSP); the page then sends `ready`. */
     fun reload()
 
+    /** Runs the browser's own copy of the page selection (what the page shows). */
+    fun copySelection()
+
     fun dispose()
 }
 
