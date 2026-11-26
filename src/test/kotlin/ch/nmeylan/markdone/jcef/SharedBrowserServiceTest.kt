@@ -794,13 +794,13 @@ class SharedBrowserServiceTest : BasePlatformTestCase() {
     }
 
     private fun resolve(root: Path, path: String, kind: LinkKind, fromProjectRoot: Boolean): Path? =
-        SharedBrowserService.resolveDocumentPath(path, kind, fromProjectRoot, root.resolve("notes"), root, listOf(root))
+        SharedBrowserService.resolveDocumentPath(path, SharedBrowserService.documentPathBase(kind, fromProjectRoot, root.resolve("notes"), root, listOf(root)))
 
     fun testInlineCodePathUsesOnlyTheChosenBase() {
         val root = projectFiles("notes/x.txt", "x.txt")
         assertEquals(root.resolve("notes/x.txt"), resolve(root, "x.txt", LinkKind.PATH, fromProjectRoot = false))
         assertEquals(root.resolve("x.txt"), resolve(root, "x.txt", LinkKind.PATH, fromProjectRoot = true))
-        assertNull("No project directory: refused", SharedBrowserService.resolveDocumentPath("x.txt", LinkKind.PATH, true, root.resolve("notes"), null, listOf(root)))
+        assertNull("No project directory: refused", SharedBrowserService.resolveDocumentPath("x.txt", SharedBrowserService.documentPathBase(LinkKind.PATH, true, root.resolve("notes"), null, listOf(root))))
     }
 
     fun testFileOnlyUnderTheProjectRootIsMissingNextToTheMarkdownFile() {
