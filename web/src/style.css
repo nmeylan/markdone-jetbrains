@@ -709,7 +709,7 @@
     cursor: pointer;
   }
 
-  /* Table hover buttons (insert/remove row/column), shown while the pointer is over the table. */
+  /* Table hover buttons (insert/remove row/column, sort), shown while the pointer is over the table. */
   .md-table-btn {
     position: absolute;
     z-index: 2;
@@ -742,6 +742,9 @@
   .md-table-remove {
     background: var(--md-control-remove-bg);
   }
+  .md-table-sort::before {
+    content: '⇅';
+  }
   .md-table-col-before {
     left: -9px;
     top: -20px;
@@ -753,6 +756,10 @@
   .md-table-col-remove {
     left: calc(50% - 9px);
     top: -20px;
+  }
+  .md-table-col-sort {
+    right: 2px;
+    top: calc(50% - 9px);
   }
   .md-table-row-before {
     left: -22px;

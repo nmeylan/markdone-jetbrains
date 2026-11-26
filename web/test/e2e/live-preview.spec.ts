@@ -144,6 +144,7 @@ test('table widget: rendered with alignment; hover buttons send tableAction; car
     ['addColumn', 2, 'insertColumnRight', 0, 1],
     ['removeRow', 2, 'removeRow', 2, 0],
     ['removeColumn', 0, 'removeColumn', 0, 0],
+    ['sort', 1, 'sortToggle', 0, 1],
   ];
   for (const [kind, index] of expected) {
     await wrap.hover();

@@ -37,7 +37,7 @@ import { type ImageSource, resolveImage } from './images';
 import { type InlineHtml, inlineHtmlOf } from './html-tags';
 import { pathExists, pathsChanged } from './paths';
 import type { Command } from './protocol';
-import { type TableModel, cellAt, tableActionFor, tableModel } from './table-model';
+import { type TableButtonKind, type TableModel, cellAt, tableActionFor, tableModel } from './table-model';
 
 /** Counters for tests: work per build must not grow with the document. */
 export const stats = {
@@ -296,6 +296,12 @@ export function hasTableSelection(): boolean {
 /** Class of the hover buttons of the table widget (data-kind, data-index). */
 const TABLE_BUTTON = 'md-table-btn';
 
+/** Class suffix of a table hover button: its glyph and color. */
+function buttonClass(kind: TableButtonKind): string {
+  if (kind === 'sort') return 'sort';
+  return kind.startsWith('add') ? 'add' : 'remove';
+}
+
 class TableWidget extends WidgetType {
   constructor(
     readonly source: string,
@@ -326,11 +332,11 @@ class TableWidget extends WidgetType {
     const table = document.createElement('table');
     table.className = 'md-table';
     // The "+"/"×" glyphs come from CSS (::before), so a cell's text is only its content.
-    const button = (kind: string, index: number, title: string, place: string): HTMLButtonElement => {
+    const button = (kind: TableButtonKind, index: number, title: string, place: string): HTMLButtonElement => {
       const b = document.createElement('button');
       b.type = 'button';
       b.tabIndex = -1;
-      b.className = `${TABLE_BUTTON} md-table-${kind.startsWith('add') ? 'add' : 'remove'} md-table-${place}`;
+      b.className = `${TABLE_BUTTON} md-table-${buttonClass(kind)} md-table-${place}`;
       b.dataset['kind'] = kind;
       b.dataset['index'] = String(index);
       b.title = title;
@@ -371,6 +377,7 @@ class TableWidget extends WidgetType {
           td.appendChild(button('addColumn', c, 'Insert column', 'col-before'));
           if (c === columns - 1) td.appendChild(button('addColumn', columns, 'Insert column', 'col-after'));
           if (columns > 1) td.appendChild(button('removeColumn', c, 'Remove column', 'col-remove'));
+          td.appendChild(button('sort', c, 'Sort by column', 'col-sort'));
         }
         if (c === 0) {
           if (r > 0) td.appendChild(button('addRow', r, 'Insert row', 'row-before'));
@@ -1465,7 +1472,7 @@ function clicks(command: (c: Command) => void): Extension {
         event.preventDefault();
         if (view.state.readOnly) return true;
         const from = view.posAtDOM(wrap);
-        const kind = btn.dataset['kind'] as 'addRow' | 'addColumn' | 'removeRow' | 'removeColumn';
+        const kind = btn.dataset['kind'] as TableButtonKind;
         command(
           tableActionFor(
             { kind, index: Number(btn.dataset['index']) },
