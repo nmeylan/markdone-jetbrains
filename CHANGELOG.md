@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.4
+
+- Setting to resolve file paths in code relative to the project root.
+- A file path in code or a link no longer falls back to the project root when the file is not next to the Markdown file.
+
 ## 1.0.3 - 2026-11-22
 
 - Render raw HTML through an allowlist sanitizer; it is never executed.

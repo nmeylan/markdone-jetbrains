@@ -49,6 +49,7 @@ class MdSettings : SimplePersistentStateComponent<MdSettings.SettingsState>(Sett
         var doubleClickEdit by property(false)
         var vim by property(false)
         var openInEditMode by property(false)
+        var pathsFromProjectRoot by property(false)
 
         // Percent: an exact step of 0.1.
         var zoomPercent by property(100)
@@ -188,6 +189,15 @@ class MdSettings : SimplePersistentStateComponent<MdSettings.SettingsState>(Sett
         get() = state.openInEditMode
         set(value) {
             state.openInEditMode = value
+        }
+
+    /** On: a relative file path in inline code is relative to the project root. Off: to the `.md` file directory. */
+    var pathsFromProjectRoot: Boolean
+        get() = state.pathsFromProjectRoot
+        set(value) {
+            if (value == pathsFromProjectRoot) return
+            state.pathsFromProjectRoot = value
+            changed()
         }
 
     /** Edit-mode zoom (protocol 2.3 `theme.zoom`), 0.5..3.0. */

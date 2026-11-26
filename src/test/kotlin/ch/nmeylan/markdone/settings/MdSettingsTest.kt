@@ -34,7 +34,7 @@ class MdSettingsTest : BasePlatformTestCase() {
         assertEquals(MdStyle.DEFAULT, settings.style)
         assertEquals(MdColorTheme.IDE, settings.colorTheme)
         assertTrue(settings.math && settings.mermaid && settings.highlight && settings.softBreaks)
-        assertFalse(settings.doubleClickEdit || settings.vim || settings.openInEditMode)
+        assertFalse(settings.doubleClickEdit || settings.vim || settings.openInEditMode || settings.pathsFromProjectRoot)
         assertEquals(1.0, settings.zoom)
         assertEquals(".markdone/style.css", MdProjectSettings.getInstance(project).projectCssPath)
     }
@@ -52,6 +52,7 @@ class MdSettingsTest : BasePlatformTestCase() {
         settings.doubleClickEdit = true
         settings.vim = true
         settings.openInEditMode = true
+        settings.pathsFromProjectRoot = true
         settings.zoomIn()
         val xml = XmlSerializer.serialize(settings.state)
         val copy = MdSettings()
@@ -62,7 +63,7 @@ class MdSettingsTest : BasePlatformTestCase() {
         assertEquals(MdStyle.SERIF, copy.style)
         assertEquals(MdColorTheme.TOKYO_MOON, copy.colorTheme)
         assertFalse(copy.math || copy.mermaid || copy.highlight || copy.softBreaks)
-        assertTrue(copy.doubleClickEdit && copy.vim && copy.openInEditMode)
+        assertTrue(copy.doubleClickEdit && copy.vim && copy.openInEditMode && copy.pathsFromProjectRoot)
         assertEquals(1.1, copy.zoom)
     }
 
