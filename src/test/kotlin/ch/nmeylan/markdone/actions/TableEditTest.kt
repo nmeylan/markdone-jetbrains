@@ -15,10 +15,10 @@ class TableEditTest {
     private val after = "\n\nOutro\n"
 
     /** Runs [action] on [table] placed between [before] and [after]; returns the new table text, or `null` when refused. */
-    private fun run(table: String, action: Action, row: Int = 0, column: Int = 0): String? {
+    private fun run(table: String, action: Action, row: Int = 0, column: Int = 0, target: Int = -1): String? {
         val text = before + table + after
         val prefix = table.takeWhile { it == ' ' || it == '\t' || it == '>' }.length
-        val edits = TableEdit.edits(text, before.length + prefix, before.length + table.length, action, row, column) ?: return null
+        val edits = TableEdit.edits(text, before.length + prefix, before.length + table.length, action, row, column, target) ?: return null
         checkEdits(edits)
         val result = TableEdit.apply(text, edits)
         assertTrue(result.startsWith(before) && result.endsWith(after))
@@ -284,6 +284,67 @@ class TableEditTest {
         // " | 2" has a leading pipe in GFM: its cells are ["2"]. The line keeps its prefix " ".
         assertEquals(listOf("2"), cells(table)[2])
         assertEquals("A   | B\n--- | ---\n 2   |", run(table, Action.REFORMAT))
+    }
+
+    // Sort
+
+    private val sortKeys = listOf("10", "1a", "9", "b", "", "A", "a")
+
+    /** 40 body rows: key `sortKeys[i % 7]` in column 0, the source index `i` in column 1. */
+    private fun sortTable(): String {
+        val lines = StringBuilder("| K | I |\n|:--|---|")
+        for (i in 0 until 40) lines.append("\n| ").append(sortKeys[i % sortKeys.size]).append(" | ").append(i).append(" |")
+        return lines.toString()
+    }
+
+    /** The source indexes of the rows whose key is in [keys], in source order. */
+    private fun indexesOf(vararg keys: String): List<String> {
+        val indexes = ArrayList<String>()
+        for (i in 0 until 40) if (sortKeys[i % sortKeys.size] in keys) indexes += i.toString()
+        return indexes
+    }
+
+    /** The body column 1 values of [table]. */
+    private fun bodyIndexes(table: String): List<String> {
+        val rows = cells(table)
+        val indexes = ArrayList<String>()
+        for (i in 2 until rows.size) indexes += rows[i][1]
+        return indexes
+    }
+
+    @Test
+    fun sortAscendingIsNumbersThenTextThenEmptyAndStable() {
+        val sorted = run(sortTable(), Action.SORT_ASCENDING, 3, 0)!!
+        val expected = indexesOf("9") + indexesOf("10") + indexesOf("1a") + indexesOf("A", "a") + indexesOf("b") + indexesOf("")
+        assertEquals(expected, bodyIndexes(sorted))
+        assertEquals(listOf("| K | I |", "|:--|---|"), sorted.lines().take(2))
+    }
+
+    @Test
+    fun sortToggleSortsDescendingWhenAscendingElseAscending() {
+        val ascending = run(sortTable(), Action.SORT_ASCENDING, 0, 0)!!
+        val descending = run(ascending, Action.SORT_TOGGLE, 0, 0)!!
+        val expected = indexesOf("b") + indexesOf("A", "a") + indexesOf("1a") + indexesOf("10") + indexesOf("9") + indexesOf("")
+        assertEquals(expected, bodyIndexes(descending))
+        assertEquals(ascending, run(sortTable(), Action.SORT_TOGGLE, 0, 0))
+    }
+
+    // Column move
+
+    @Test
+    fun moveColumnKeepsPaddingPrefixesAndFillsShortRows() {
+        val table = "> | A   | B   | C   |\n> |:----|-----|----:|\n> | 1   | 2   | 3   |\n> | 4   |"
+        assertEquals(
+            "> | B   | C   | A   |\n> |-----|----:|:----|\n> | 2   | 3   | 1   |\n> |  |  | 4   |",
+            run(table, Action.MOVE_COLUMN, 0, 0, 2),
+        )
+    }
+
+    @Test
+    fun moveColumnRefusesSameOrOutOfRangeTarget() {
+        assertNull(run(piped, Action.MOVE_COLUMN, 0, 1, 1))
+        assertNull(run(piped, Action.MOVE_COLUMN, 0, 0, 2))
+        assertNull(run(piped, Action.MOVE_COLUMN, 0, 0, -1))
     }
 
     // Prefixes
