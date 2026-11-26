@@ -1,0 +1,3 @@
+<idea-plugin>
+    <!-- Loaded with the Git plugin only. CommitResolver uses git4idea classes after it checks that the plugin is loaded. -->
+</idea-plugin>

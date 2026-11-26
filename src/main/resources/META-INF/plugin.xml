@@ -38,6 +38,8 @@
     <depends>com.intellij.modules.platform</depends>
     <!-- JBCefApp (WebEditor, SharedBrowserService) lives in the bundled JCEF plugin. -->
     <depends>com.intellij.modules.jcef</depends>
+    <!-- Commit hashes in inline code: without the Git plugin, no hash is a commit. -->
+    <depends optional="true" config-file="git-support.xml">Git4Idea</depends>
 
     <extensions defaultExtensionNs="com.intellij">
         <fileEditorProvider implementation="ch.nmeylan.markdone.editor.MdFileEditorProvider"/>

@@ -124,6 +124,10 @@
     "htmlBuilds": {
       "unit": "count",
       "budget": null
+    },
+    "commitsExistBatchMs": {
+      "unit": "ms",
+      "budget": null
     }
   }
 }
