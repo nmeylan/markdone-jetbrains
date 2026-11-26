@@ -205,7 +205,7 @@ export class Controller {
     this.env.send({ type: 'command', docId, ...msg } as PageMessage);
   }
 
-  link(href: string, kind: 'external' | 'relative' | 'anchor'): void {
+  link(href: string, kind: 'external' | 'relative' | 'anchor' | 'commit'): void {
     if (this.active === null) return;
     this.env.send({ type: 'link', docId: this.active, href, kind });
   }

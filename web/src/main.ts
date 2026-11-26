@@ -140,6 +140,13 @@ const pageEvents = EditorView.domEventHandlers({
       controller.link(path, 'relative');
       return true;
     }
+    // Commit hash in inline code (marked only when the commit exists), also in a rendered table cell.
+    const commit = event.target instanceof Element ? event.target.closest<HTMLElement>('.md-commit')?.dataset['commit'] : undefined;
+    if (commit) {
+      event.preventDefault();
+      controller.link(commit, 'commit');
+      return true;
+    }
     // A link in rendered HTML (an HTML block or an inline `<a href>`).
     const dataHref = event.target instanceof Element ? event.target.closest<HTMLElement>('.md-link[data-href]')?.dataset['href'] : undefined;
     if (dataHref !== undefined) {
