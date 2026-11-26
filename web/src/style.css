@@ -758,8 +758,8 @@
     top: -20px;
   }
   .md-table-col-sort {
-    right: 2px;
-    top: calc(50% - 9px);
+    top: -20px;
+    left: calc(50% + 11px);
   }
   .md-table-row-before {
     left: -22px;
