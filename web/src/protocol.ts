@@ -1,4 +1,4 @@
-// IDE <-> page messages, protocol version 2.8 (protocol/PROTOCOL.md).
+// IDE <-> page messages, protocol version 2.9 (protocol/PROTOCOL.md).
 import { MAX_PATTERN_LENGTH } from './drawio-ref';
 import { MAX_PATHS, MAX_PATH_LENGTH } from './paths';
 
@@ -27,6 +27,7 @@ export type IdeMessage =
   | { type: 'flush'; docId: string; seq: number }
   | { type: 'writable'; docId: string; writable: boolean }
   | { type: 'paths'; docId: string; exist: string[]; missing: string[] }
+  | { type: 'commits'; docId: string; exist: string[]; missing: string[] }
   | { type: 'theme'; dark: boolean; fontFamily: string; fontSizePx: number; zoom: number }
   | { type: 'css'; global: string; project: string | null }
   | { type: 'settings'; remoteImages: boolean; math: boolean; mermaid: boolean; highlight: boolean; softBreaks: boolean; drawio: boolean; drawioPattern: string; html: boolean; style: MdStyle; doubleClickEdit: boolean; vim: boolean; vimrc: VimMapping[]; colorTheme: MdColorTheme }
@@ -60,7 +61,7 @@ export type PageMessage =
   | { type: 'diverged'; docId: string; pageLength: number; expectedLength: number }
   | { type: 'viewport'; docId: string; top: number; anchor: number; head: number }
   | { type: 'patch'; docId: string; seq: number; baseStamp: number; patches: Patch[] }
-  | { type: 'link'; docId: string; href: string; kind: 'external' | 'relative' | 'anchor' }
+  | { type: 'link'; docId: string; href: string; kind: 'external' | 'relative' | 'anchor' | 'commit' }
   | { type: 'command'; docId: string; name: 'toggleMode' | 'find' | 'undo' | 'redo' | 'zoomIn' | 'zoomOut' | 'zoomReset' }
   | {
       type: 'command';
@@ -75,7 +76,8 @@ export type PageMessage =
     }
   | { type: 'command'; docId: string; name: 'tableAction'; action: TableAction; from: number; to: number; row: number; column: number }
   | { type: 'command'; docId: string; name: 'gotoSource'; pos: number }
-  | { type: 'command'; docId: string; name: 'pathsExist'; paths: string[] };
+  | { type: 'command'; docId: string; name: 'pathsExist'; paths: string[] }
+  | { type: 'command'; docId: string; name: 'commitsExist'; hashes: string[] };
 
 export type TableAction =
   | 'insertRowAbove'
@@ -122,6 +124,7 @@ const FIELDS: Record<IdeMessage['type'], Record<string, FieldKind>> = {
   flush: { docId: 'string', seq: 'number' },
   writable: { docId: 'string', writable: 'boolean' },
   paths: { docId: 'string', exist: 'strings', missing: 'strings' },
+  commits: { docId: 'string', exist: 'strings', missing: 'strings' },
   fileChanged: { docId: 'string', path: 'filePath' },
   theme: { dark: 'boolean', fontFamily: 'string', fontSizePx: 'number', zoom: 'number' },
   css: { global: 'string', project: 'string|null' },

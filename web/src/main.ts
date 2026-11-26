@@ -13,6 +13,7 @@ import type { SyntaxNode } from '@lezer/common';
 
 import { findAnchor } from './anchors';
 import { setPathRequester } from './paths';
+import { setCommitRequester } from './commits';
 import { Controller, type FetchResult, RESTORE_FRAMES, type ViewPort, lookRestoring, movesView } from './controller';
 import { EditMode } from './edit-mode';
 import { markdownLanguage } from './language';
@@ -300,6 +301,7 @@ const controller = new Controller({
 });
 
 setPathRequester((docId, paths) => controller.command({ name: 'pathsExist', paths }, docId));
+setCommitRequester((docId, hashes) => controller.command({ name: 'commitsExist', hashes }, docId));
 
 export { controller };
 

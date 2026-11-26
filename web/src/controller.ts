@@ -18,6 +18,7 @@ import {
 import { EditorView } from '@codemirror/view';
 
 import { forgetPaths, pathsChanged, receivePaths, recheckMissing } from './paths';
+import { commitsChanged, forgetCommits, receiveCommits } from './commits';
 import type { Command, DocMessage, IdeMessage, PageMessage } from './protocol';
 import { Outbox } from './sync';
 import { windowConfig } from './windowed/windowed-parser';
@@ -272,8 +273,13 @@ export class Controller {
         receivePaths(msg.docId, msg.exist, msg.missing);
         this.apply(entry, { effects: pathsChanged.of(null) });
         break;
+      case 'commits':
+        receiveCommits(msg.docId, msg.exist, msg.missing);
+        this.apply(entry, { effects: commitsChanged.of(null) });
+        break;
       case 'reload':
         forgetPaths(msg.docId);
+        forgetCommits(msg.docId);
         void this.load(msg.docId, entry.writable);
         break;
       case 'activate':
@@ -282,6 +288,7 @@ export class Controller {
         break;
       case 'close':
         forgetPaths(msg.docId);
+        forgetCommits(msg.docId);
         this.close(entry);
         break;
       case 'change':
