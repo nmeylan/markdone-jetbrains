@@ -102,6 +102,7 @@ class PageMessagesTest {
             PageMessages.parse("link", """{"type":"link","docId":"$id","href":"https://example.com","kind":"external"}"""),
         )
         assertEquals(PageMessage.Link(id, "a.md", LinkKind.RELATIVE), PageMessages.parse("link", """{"type":"link","docId":"$id","href":"a.md","kind":"relative"}"""))
+        assertEquals(PageMessage.Link(id, "src/A.kt", LinkKind.PATH), PageMessages.parse("link", """{"type":"link","docId":"$id","href":"src/A.kt","kind":"path"}"""))
         assertEquals(PageMessage.Link(id, "#x", LinkKind.ANCHOR), PageMessages.parse("link", """{"type":"link","docId":"$id","href":"#x","kind":"anchor"}"""))
     }
 

@@ -810,7 +810,7 @@ class SharedBrowserService : Disposable {
                 }
                 BrowserUtil.browse(href)
             }
-            LinkKind.RELATIVE -> {
+            LinkKind.RELATIVE, LinkKind.PATH -> {
                 val path = href.substringBefore('#').substringBefore('?')
                 ApplicationManager.getApplication().executeOnPooledThread {
                     val target = resolveProjectPath(project, doc.source.file, path)

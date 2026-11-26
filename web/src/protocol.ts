@@ -1,4 +1,4 @@
-// IDE <-> page messages, protocol version 2.8 (protocol/PROTOCOL.md).
+// IDE <-> page messages, protocol version 2.9 (protocol/PROTOCOL.md).
 import { MAX_PATTERN_LENGTH } from './drawio-ref';
 import { MAX_PATHS, MAX_PATH_LENGTH } from './paths';
 
@@ -60,7 +60,7 @@ export type PageMessage =
   | { type: 'diverged'; docId: string; pageLength: number; expectedLength: number }
   | { type: 'viewport'; docId: string; top: number; anchor: number; head: number }
   | { type: 'patch'; docId: string; seq: number; baseStamp: number; patches: Patch[] }
-  | { type: 'link'; docId: string; href: string; kind: 'external' | 'relative' | 'anchor' }
+  | { type: 'link'; docId: string; href: string; kind: 'external' | 'relative' | 'path' | 'anchor' }
   | { type: 'command'; docId: string; name: 'toggleMode' | 'find' | 'undo' | 'redo' | 'zoomIn' | 'zoomOut' | 'zoomReset' }
   | {
       type: 'command';

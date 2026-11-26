@@ -136,7 +136,7 @@ const pageEvents = EditorView.domEventHandlers({
     const path = event.target instanceof Element ? event.target.closest<HTMLElement>('.md-path')?.dataset['path'] : undefined;
     if (path) {
       event.preventDefault();
-      controller.link(path, 'relative');
+      controller.link(path, 'path');
       return true;
     }
     // A link in rendered HTML (an HTML block or an inline `<a href>`).
