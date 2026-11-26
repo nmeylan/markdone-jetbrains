@@ -12,6 +12,7 @@
       <li>One IDE undo stack for both modes; find in the page with <code>Ctrl+F</code></li>
       <li>Ctrl/Cmd-click goes to that line in Source mode; Alt-click adds a cursor</li>
       <li>Read-only files open read-only in Edit mode</li>
+      <li>Ctrl/Cmd-click on a commit hash in inline code opens it in the Git log or shows its diff</li>
       <li>Optional Vim key bindings in Edit mode (off by default); key mappings are taken from your <code>.ideavimrc</code></li>
     </ul>
     <p><b>Rendering</b></p>

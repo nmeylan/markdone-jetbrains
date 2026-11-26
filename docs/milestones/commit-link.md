@@ -63,3 +63,30 @@ Repository of 5000 generated commits, 16 abbreviated hashes (12 chars), 3 runs, 
 The batch is about 1/6 of the old way and far under 50 ms. `commitsExistBatchMs` (wall time of
 `existing` for 16 hashes in one repository) is in `perf-budget.json` as measure only, to be filled by
 the L5 run.
+
+## Tests
+
+| Layer | Test |
+|---|---|
+| L1 (vitest) | `protocol.test.ts` "accepts the commits of the fixture" |
+| L2 (Playwright) | `live-preview.spec.ts` "commit code: styled and clickable only after the IDE says the commit exists, also in a table cell" |
+| L3 (Kotlin) | `CommitResolverTest.validHash`, `CommitResolverTest.onlyCommitsOfExactlyOneRepositoryExist` |
+| L4 (Kotlin) | `SharedBrowserServiceTest.testCommitsExistAnswersMissingWithoutRepository` |
+| L5 (IDE) | `JcefModeSuite.t28j_commitHashLinks`, in-process and out-of-process JCEF |
+
+`t28j_commitHashLinks`: the test project has a Git repository in `commits/` (its only VCS mapping, in
+`.idea/vcs.xml`) with one commit, and `commits/commits.md` with that commit (7 characters) and the
+unknown hash `0123abc` in inline code. In Edit mode the page shows exactly one `.md-commit`: the commit.
+
+## Measured: commitsExistBatchMs
+
+`t28j_commitHashLinks` calls `CommitResolver.existing` through the Driver 10 times with 16 hashes (the
+commit and 15 unknown hashes) in one repository, and takes the median wall time. The JMX round trip of
+the Driver is included, so the plugin's own time is lower. Values of the full `scripts/e2e.sh` run.
+
+| JCEF mode | Runs (ms) | Median |
+|---|---|---|
+| in-process | 4.2, 3.7, 3.0, 3.5, 4.4, 3.4, 2.9, 2.9, 4.0, 2.9 | 3.4 ms |
+| out-of-process | 4.8, 4.3, 4.5, 2.6, 2.3, 2.4, 2.3, 2.4, 3.5, 3.4 | 3.0 ms |
+
+Under 50 ms: yes, about 1/15 of it. The in-process value goes to `build/reports/perf.json` (`commitsExistBatchMs`: 3.4).

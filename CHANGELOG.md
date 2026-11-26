@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.4
+
+- Ctrl/Cmd-click on a commit hash in inline code lets you open it in the Git log or show its diff.
+
 ## 1.0.3 - 2026-11-22
 
 - Render raw HTML through an allowlist sanitizer; it is never executed.
