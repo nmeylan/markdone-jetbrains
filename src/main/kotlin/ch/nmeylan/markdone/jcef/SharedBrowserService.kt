@@ -816,7 +816,10 @@ class SharedBrowserService : Disposable {
             LinkKind.RELATIVE, LinkKind.PATH -> {
                 val path = href.substringBefore('#').substringBefore('?')
                 ApplicationManager.getApplication().executeOnPooledThread {
-                    val target = resolveProjectPath(doc, path, link.kind)
+                    val contentRoots = ReadAction.nonBlocking<List<Path>> { AssetRequestHandler.contentRoots(project) }.executeSynchronously()
+                    val fromProjectRoot = link.kind == LinkKind.PATH && doc.pathsFromProjectRoot
+                    val projectDir = if (fromProjectRoot) ReadAction.nonBlocking<Path?> { projectDir(project) }.executeSynchronously() else null
+                    val target = resolveProjectPath(doc, path, link.kind, projectDir, contentRoots)
                     if (target == null) {
                         LOG.info("Refused relative link outside the allowed roots or not found")
                         return@executeOnPooledThread
@@ -835,7 +838,10 @@ class SharedBrowserService : Disposable {
     /** Replies `paths`: which of the paths of [message] are project files (same rules as a `path` link). */
     private fun answerPathsExist(session: Session, doc: DocRef, message: PageMessage.PathsExist) {
         ApplicationManager.getApplication().executeOnPooledThread {
-            val (exist, missing) = message.paths.partition { resolveProjectPath(doc, it, LinkKind.PATH) != null }
+            val project = doc.source.project
+            val contentRoots = ReadAction.nonBlocking<List<Path>> { AssetRequestHandler.contentRoots(project) }.executeSynchronously()
+            val projectDir = if (doc.pathsFromProjectRoot) ReadAction.nonBlocking<Path?> { projectDir(project) }.executeSynchronously() else null
+            val (exist, missing) = message.paths.partition { resolveProjectPath(doc, it, LinkKind.PATH, projectDir, contentRoots) != null }
             runOnEdt {
                 if (session.syncs[doc.docId] == null) return@runOnEdt
                 session.view.send(JsonObject().apply {
@@ -848,13 +854,12 @@ class SharedBrowserService : Disposable {
         }
     }
 
-    /** The existing file that [path] of [doc] names, or `null` (see [resolveDocumentPath]). Call it on a pooled thread. */
-    private fun resolveProjectPath(doc: DocRef, path: String, kind: LinkKind): Path? {
+    /**
+     * The existing file that [path] of [doc] names, or `null` (see [resolveDocumentPath]).
+     * Does file IO: call it on a pooled thread, outside a read action.
+     */
+    private fun resolveProjectPath(doc: DocRef, path: String, kind: LinkKind, projectDir: Path?, contentRoots: List<Path>): Path? {
         if (path.isEmpty() || path.startsWith('/') || ':' in path) return null
-        val project = doc.source.project
-        val contentRoots = ReadAction.nonBlocking<List<Path>> { AssetRequestHandler.contentRoots(project) }.executeSynchronously()
-        val projectDir = if (doc.pathsFromProjectRoot) ReadAction.nonBlocking<Path?> { projectDir(project) }.executeSynchronously() else null
-        // File IO outside the read action.
         return resolveDocumentPath(path, kind, doc.pathsFromProjectRoot, AssetRequestHandler.markdownDir(doc.source.file), projectDir, contentRoots)
     }
 
