@@ -54,6 +54,9 @@ class MdConfigurable(private val project: Project) : BoundConfigurable(DISPLAY_N
                         }
                     button("Reset") { path.component.text = MdProjectSettings.DEFAULT_CSS_PATH }
                 }
+                row {
+                    link("CSS customization guide") { CssGuide.open(project) }
+                }
             }
             group("Edit Mode") {
                 row("Style:") {

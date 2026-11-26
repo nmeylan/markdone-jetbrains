@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.4
+
+- Settings: link to the CSS customization guide.
+
 ## 1.0.3 - 2026-11-22
 
 - Render raw HTML through an allowlist sanitizer; it is never executed.
