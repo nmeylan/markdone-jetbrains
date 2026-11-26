@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.4
+
+- Better light theme: GitHub colors and a distinct color for each heading level.
+
 ## 1.0.3 - 2026-11-22
 
 - Render raw HTML through an allowlist sanitizer; it is never executed.

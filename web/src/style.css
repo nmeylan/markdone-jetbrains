@@ -35,16 +35,19 @@
     --md-accent: #0969da;
     --md-muted: #59636e;
     --md-heading-fg: #0969da;
-    /* Per-level heading colors, bold and italic text, table header: the themes below set them. */
-    --md-h1-fg: var(--md-heading-fg);
-    --md-h2-fg: var(--md-heading-fg);
-    --md-h3-fg: var(--md-heading-fg);
-    --md-h4-fg: var(--md-heading-fg);
-    --md-h5-fg: var(--md-heading-fg);
-    --md-h6-fg: var(--md-muted);
+    /*
+     * Per-level heading colors (GitHub light palette), bold and italic text, table header: the
+     * dark and Tokyo themes below set them again.
+     */
+    --md-h1-fg: #0550ae;
+    --md-h2-fg: #8250df;
+    --md-h3-fg: #116329;
+    --md-h4-fg: #953800;
+    --md-h5-fg: #0e7490;
+    --md-h6-fg: #59636e;
     --md-strong-fg: currentColor;
     --md-em-fg: currentColor;
-    --md-table-header-bg: var(--md-code-bg);
+    --md-table-header-bg: #eaeef2;
     --md-heading-font: var(--md-font-body);
     --md-heading-weight: 600;
     --md-h1-size: 2em;
@@ -59,7 +62,7 @@
     --md-code-bg: #f6f8fa;
     --md-border: #d1d9e0;
     --md-link: #0969da;
-    --md-marker: #8c959f;
+    --md-marker: #6e7781;
     --md-error: #cf222e;
     /* Code highlighting (hljs-* classes). */
     --md-code-keyword: #cf222e;
@@ -78,6 +81,14 @@
     --md-accent: #7aa2f7;
     --md-muted: #a9b1d6;
     --md-heading-fg: #7aa2f7;
+    /* The light block sets these statically: follow the dark heading, muted and code colors. */
+    --md-h1-fg: var(--md-heading-fg);
+    --md-h2-fg: var(--md-heading-fg);
+    --md-h3-fg: var(--md-heading-fg);
+    --md-h4-fg: var(--md-heading-fg);
+    --md-h5-fg: var(--md-heading-fg);
+    --md-h6-fg: var(--md-muted);
+    --md-table-header-bg: var(--md-code-bg);
     --md-code-bg: #16161e;
     --md-border: #292e42;
     --md-link: #7aa2f7;
@@ -270,7 +281,6 @@
   .md-h6 {
     font-size: var(--md-h6-size);
     color: var(--md-h6-fg);
-    color: var(--md-muted);
   }
   .md-em {
     font-style: italic;
@@ -303,6 +313,9 @@
   }
   .md-html-mark {
     background: rgba(255, 212, 0, 0.35);
+  }
+  :root[data-ide-theme='light'][data-md-color-theme='ide'] .md-html-mark {
+    background: #fff8c5;
   }
   .md-html-small,
   .md-html-sub,

@@ -112,6 +112,62 @@ test('settings: colorTheme sets data-md-color-theme and the Tokyo palette; ide k
   expect(await color('--md-bg')).toBe('#ffffff');
 });
 
+/** Linear value (WCAG 2) of one 0..255 color channel. */
+function linearChannel(channel: string | undefined): number {
+  const value = Number(channel) / 255;
+  return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+}
+
+/** Relative luminance (WCAG 2) of a computed `rgb(r, g, b)` color. */
+function luminance(rgb: string): number {
+  const [red, green, blue] = rgb.match(/\d+(\.\d+)?/g) ?? [];
+  return 0.2126 * linearChannel(red) + 0.7152 * linearChannel(green) + 0.0722 * linearChannel(blue);
+}
+
+/** WCAG contrast ratio of two computed `rgb(...)` colors. */
+function contrast(first: string, second: string): number {
+  const a = luminance(first);
+  const b = luminance(second);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+test('light ide theme: text colors have 4.5:1 contrast, headings differ per level, markers 3:1', async ({ page, guard }) => {
+  void guard;
+  const text = '# H1\n\n## H2\n\n### H3\n\n#### H4\n\n##### H5\n\n###### H6\n\n**bold** *em* [link](https://a.b) `code`\n\nend\n';
+  await openHarness(page, text);
+  await theme(page, 14, 1, false);
+  await frames(page, 2);
+  await caret(page, text.length);
+  await expect(page.locator('html')).toHaveAttribute('data-ide-theme', 'light');
+  await expect(page.locator('html')).toHaveAttribute('data-md-color-theme', 'ide');
+  const colors = await page.evaluate(() => {
+    function read(selector: string): string {
+      const element = document.querySelector(selector);
+      if (!element) throw new Error(`missing ${selector}`);
+      return getComputedStyle(element).color;
+    }
+    const probe = document.createElement('div');
+    document.body.append(probe);
+    function variable(name: string): string {
+      probe.style.color = `var(${name})`;
+      return getComputedStyle(probe).color;
+    }
+    const result = {
+      headings: [read('.md-h1'), read('.md-h2'), read('.md-h3'), read('.md-h4'), read('.md-h5'), read('.md-h6')],
+      text: [read('.cm-content'), read('.md-strong'), read('.md-em'), read('.md-link'), read('.md-code')],
+      background: variable('--md-bg'),
+      marker: variable('--md-marker'),
+    };
+    probe.remove();
+    return result;
+  });
+  for (const foreground of [...colors.headings, ...colors.text]) {
+    expect(contrast(foreground, colors.background), foreground).toBeGreaterThanOrEqual(4.5);
+  }
+  expect(new Set(colors.headings).size).toBe(6);
+  expect(contrast(colors.marker, colors.background)).toBeGreaterThanOrEqual(3);
+});
+
 const HEAVY_DOC = [
   '# T',
   '',
