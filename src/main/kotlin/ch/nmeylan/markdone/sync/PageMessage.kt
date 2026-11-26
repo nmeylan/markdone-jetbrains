@@ -39,7 +39,8 @@ sealed interface PageMessage {
         val tableSelection: Boolean = false,
     ) : ForDoc
 
-    data class TableAction(override val docId: String, val action: String, val cell: TableCell) : ForDoc
+    /** [target]: the new column index for `moveColumn` (protocol 2.10), else -1. */
+    data class TableAction(override val docId: String, val action: String, val cell: TableCell, val target: Int = -1) : ForDoc
 
     /** Ctrl/Cmd-click on text that is not a link: Source mode with the caret at [pos]. */
     data class GotoSource(override val docId: String, val pos: Int) : ForDoc
@@ -90,11 +91,14 @@ object PageMessages {
     val SIMPLE_COMMANDS = setOf("toggleMode", "find", "undo", "redo", "zoomIn", "zoomOut", "zoomReset")
 
     private val DOC_ID = Regex("[0-9a-f]{32}")
-    /** `tableAction` names (protocol 2.1). */
+    /** `tableAction` names (protocol 2.1; sort and `moveColumn`: 2.10). */
     val TABLE_ACTIONS = setOf(
         "insertRowAbove", "insertRowBelow", "insertColumnLeft", "insertColumnRight", "removeRow", "removeColumn",
         "alignLeft", "alignCenter", "alignRight", "alignNone", "reformat",
+        "sortAscending", "sortDescending", "sortToggle", "moveColumn",
     )
+    private val TABLE_ACTION_KEYS = arrayOf("type", "docId", "name", "action", "from", "to", "row", "column")
+    private val TABLE_ACTION_KEYS_WITH_TARGET = arrayOf(*TABLE_ACTION_KEYS, "target")
     private val LOAD_ERRORS = setOf("fetch", "stamp")
 
     /** Returns the message that [json] holds, if it is a valid message for [channel]. */
@@ -182,10 +186,14 @@ object PageMessages {
                 PageMessage.ContextMenu(docId, x, y, from, to, table, tableSelection)
             }
             "tableAction" -> {
-                if (!hasKeys(obj, "type", "docId", "name", "action", "from", "to", "row", "column")) return null
                 val action = string(obj, "action")?.takeIf { it in TABLE_ACTIONS } ?: return null
+                // Only `moveColumn` has a `target`, and it must have one.
+                val withTarget = action == "moveColumn"
+                val keys = if (withTarget) TABLE_ACTION_KEYS_WITH_TARGET else TABLE_ACTION_KEYS
+                if (!hasKeys(obj, *keys)) return null
                 val cell = tableCell(obj) ?: return null
-                PageMessage.TableAction(docId, action, cell)
+                val target = if (withTarget) offset(obj, "target") ?: return null else -1
+                PageMessage.TableAction(docId, action, cell, target)
             }
             "gotoSource" -> {
                 if (!hasKeys(obj, "type", "docId", "name", "pos")) return null

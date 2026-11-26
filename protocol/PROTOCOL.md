@@ -1,4 +1,4 @@
-# IDE ↔ page protocol (version 2.9)
+# IDE ↔ page protocol (version 2.10)
 
 Owner: orchestrator. Both sides implement this contract. A change needs a human checkpoint
 (PLAN.md §8.7 item 4). Fixtures in `protocol/fixtures/*.json` replay these messages on both
@@ -134,9 +134,10 @@ Through `command`:
 { type: "command", docId: string, name: "tableAction",                                   // M2
   action: "insertRowAbove" | "insertRowBelow" | "insertColumnLeft" | "insertColumnRight"
         | "removeRow" | "removeColumn" | "alignLeft" | "alignCenter" | "alignRight" | "alignNone"
-        | "reformat",
+        | "reformat" | "sortAscending" | "sortDescending" | "sortToggle" | "moveColumn", // sort*, moveColumn: 2.10
   from: number, to: number,      // source range of the whole table (Lezer `Table` node)
-  row: number, column: number }  // 0-based cell position; row 0 = header row (alignment row not counted)
+  row: number, column: number,   // 0-based cell position; row 0 = header row (alignment row not counted)
+  target?: number }              // 2.10: moveColumn only, 0-based column index
 { type: "command", docId: string, name: "gotoSource", pos: number }                      // M2: Ctrl/Cmd-click on non-link text → Source mode, caret at pos
 { type: "command", docId: string, name: "pathsExist", paths: string[] }                  // 2.6: ≤ 16 paths, each 1..200 chars; see "File paths in code"
 ```
@@ -257,6 +258,14 @@ The page renders `![alt](src)` with:
   `fontSizePx * zoom`. The page never changes the CEF zoom level.
 - `zoomIn`/`zoomOut`/`zoomReset` are requests; Kotlin changes the setting and sends `theme` to
   every page.
+
+## Table sort and column move (protocol 2.10)
+
+- Sort (`sortAscending`, `sortDescending`, `sortToggle`) reorders the body rows by the cells of
+  `column` in a total order: numbers, then text (case-insensitive), then empty cells; the sort is
+  stable in both directions and `sortToggle` sorts descending when the column is already ascending.
+- `moveColumn` moves `column` to the index `target` in every row (header, alignment and body);
+  `target` is required for `moveColumn` and refused for every other action.
 
 ## File paths in code (protocol 2.6)
 
