@@ -173,6 +173,18 @@ test('table widget: rendered with alignment; hover buttons send tableAction; car
   await expect(btn('addRow', 1)).toBeHidden();
 });
 
+test('table widget: a cell with one character is at least 100px wide', async ({ page, guard }) => {
+  void guard;
+  await openHarness(page, 'Intro\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\nEnd\n');
+  await caret(page, 0);
+  const widths = await page.locator('.md-table th, .md-table td').evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().width));
+  expect(widths).toHaveLength(4);
+  for (const width of widths) {
+    expect(width).toBeGreaterThanOrEqual(100);
+    expect(width).toBeLessThan(105);
+  }
+});
+
 test('table in a list item or a quote: the items and quote lines after the table are decorated', async ({ page, guard }) => {
   void guard;
   const table = '| Item | Reference |\n|---|---|\n| one | `lib/a.rs:1-10` |\n| two | `lib/b.rs:2-20` |';
