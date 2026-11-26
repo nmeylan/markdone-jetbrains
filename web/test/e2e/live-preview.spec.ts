@@ -185,6 +185,22 @@ test('table widget: a cell with one character is at least 100px wide', async ({ 
   }
 });
 
+test('table widget: a wide table scrolls inside its wrap, the content keeps the editor width', async ({ page, guard }) => {
+  void guard;
+  await page.setViewportSize({ width: 700, height: 600 });
+  const header = '|' + ' A |'.repeat(12);
+  const separator = '|' + '---|'.repeat(12);
+  const row = '|' + ' 1 |'.repeat(12);
+  const table = `${header}\n${separator}\n${row}`;
+  await openHarness(page, `Intro\n\n${table}\n\n- item\n  ${table.replace(/\n/g, '\n  ')}\n\nEnd\n`);
+  await caret(page, 0);
+  await expect(page.locator('.md-table-wrap')).toHaveCount(2);
+  const contentWidth = await page.locator('.cm-content').evaluate((content) => content.getBoundingClientRect().width);
+  expect(contentWidth).toBeLessThanOrEqual(700);
+  const overflows = await page.locator('.md-table-wrap').evaluateAll((wraps) => wraps.map((wrap) => wrap.scrollWidth > wrap.clientWidth));
+  expect(overflows).toEqual([true, true]);
+});
+
 test('table in a list item or a quote: the items and quote lines after the table are decorated', async ({ page, guard }) => {
   void guard;
   const table = '| Item | Reference |\n|---|---|\n| one | `lib/a.rs:1-10` |\n| two | `lib/b.rs:2-20` |';
