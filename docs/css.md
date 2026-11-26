@@ -71,16 +71,18 @@ Set them on `:root`. All colours are CSS colours, all fonts are `font-family` li
 | `--md-bg` | `#ffffff` | Background |
 | `--md-accent` | `#0969da` | Footnotes |
 | `--md-muted` | `#59636e` | Quotes, bullets, list numbers, front matter, raw HTML |
-| `--md-heading-fg` | `#0969da` | Heading colour |
+| `--md-heading-fg` | `#0969da` | Heading colour when a level colour is not set (the light `ide` theme sets every level) |
+| `--md-h1-fg` … `--md-h6-fg` | `#0550ae`, `#8250df`, `#116329`, `#953800`, `#0e7490`, `#59636e` | Heading colour per level. The light `ide` theme sets each level, so they do not follow `--md-heading-fg`: to change all heading colours, set each level |
 | `--md-heading-font` | `var(--md-font-body)` | Heading font |
 | `--md-heading-weight` | `600` | Heading weight |
 | `--md-h1-size` … `--md-h6-size` | `2em`, `1.5em`, `1.25em`, `1.1em`, `1em`, `1em` | Heading font size (relative to `--md-font-size`) |
 | `--md-heading-space` | `0px` | Space above each heading line |
 | `--md-content-padding` | `16px 32px 64px` | Padding of the text column (top, sides, bottom) |
-| `--md-code-bg` | `#f6f8fa` | Code and table header background |
+| `--md-code-bg` | `#f6f8fa` | Code background |
+| `--md-table-header-bg` | `#eaeef2` | Table header background |
 | `--md-border` | `#d1d9e0` | Quote bar, table borders, horizontal rule |
 | `--md-link` | `#0969da` | Link colour |
-| `--md-marker` | `#8c959f` | Colour of visible Markdown markers (`#`, `**`, `>`, …) |
+| `--md-marker` | `#6e7781` | Colour of visible Markdown markers (`#`, `**`, `>`, …) |
 | `--md-error` | `#cf222e` | Mermaid error message |
 | `--md-code-keyword` | `#cf222e` | Code highlighting: keywords, built-ins (`.hljs-keyword`, `.hljs-built_in`, `.hljs-selector-tag`) |
 | `--md-code-string` | `#0a3069` | Strings, regular expressions, template parts (`.hljs-string`, `.hljs-regexp`, `.hljs-template-*`) |
@@ -224,8 +226,9 @@ screenshot test `css example` (`web/test/e2e/css.spec.ts`).
 `<html data-md-color-theme>` is `ide` (the colors above), `tokyo-night`, `tokyo-storm`, `tokyo-moon`
 or `tokyo-light`, from the setting "Color theme". The Tokyo Night themes are ported from
 [obsidian-tokyonight](https://github.com/tcmmichaelb139/obsidian-tokyonight) (MIT). Each sets
-`--tn-*` palette variables, which map onto the `--md-*` variables. They also set these variables
-(by default they follow `--md-heading-fg`, `--md-muted` and `--md-code-bg`):
+`--tn-*` palette variables, which map onto the `--md-*` variables. They also set
 `--md-h1-fg` … `--md-h6-fg` (heading colors per level), `--md-strong-fg`, `--md-em-fg` (bold and
-italic text) and `--md-table-header-bg`. To change one theme only, use
+italic text) and `--md-table-header-bg`. In the dark `ide` theme, `--md-h1-fg` … `--md-h5-fg`
+follow `--md-heading-fg`, `--md-h6-fg` follows `--md-muted` and `--md-table-header-bg` follows
+`--md-code-bg`. To change one theme only, use
 `:root[data-md-color-theme="tokyo-night"]` in user CSS.
