@@ -1,11 +1,24 @@
 package ch.nmeylan.markdone.settings
 
+import ch.nmeylan.markdone.editor.MdEditor
+import ch.nmeylan.markdone.editor.WebEditor
+import ch.nmeylan.markdone.jcef.AssetRequestHandler
+import ch.nmeylan.markdone.jcef.FakePageFactory
+import ch.nmeylan.markdone.jcef.NO_CSS
+import ch.nmeylan.markdone.jcef.SharedBrowserService
+import ch.nmeylan.markdone.sync.FakeScheduler
+import ch.nmeylan.markdone.sync.PageMessage
 import com.intellij.openapi.application.ApplicationManager
-import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.fileEditor.TextEditorWithPreview.Layout
+import com.intellij.testFramework.FileEditorManagerTestCase
+import com.intellij.testFramework.replaceService
+import com.intellij.ui.components.ActionLink
 import com.intellij.util.xmlb.XmlSerializer
 
 /** Settings: persistence, ranges, change events, settings page. */
-class MdSettingsTest : BasePlatformTestCase() {
+class MdSettingsTest : FileEditorManagerTestCase() {
     private val settings get() = MdSettings.getInstance()
 
     override fun tearDown() {
@@ -247,5 +260,58 @@ class MdSettingsTest : BasePlatformTestCase() {
         }
         assertEquals(100, MdSettings.MAX_DRAWIO_PATTERN)
         assertNull(MdSettings.drawioPatternError("{path}#{page}" + "x".repeat(100 - "{path}#{page}".length)))
+    }
+
+    /** Clicks the guide link of a new settings page. */
+    private fun clickGuideLink() {
+        val page = MdConfigurable(project)
+        try {
+            find(page.createComponent()!!, ActionLink::class.java).doClick()
+        } finally {
+            page.disposeUIResources()
+        }
+    }
+
+    private fun guideEditors(): List<MdEditor> {
+        val editors = mutableListOf<MdEditor>()
+        for (editor in FileEditorManager.getInstance(project).allEditors) {
+            if (editor is MdEditor && editor.file?.name == "css.md") editors += editor
+        }
+        return editors
+    }
+
+    fun testGuideLinkOpensTheBundledGuideReadOnlyInEditMode() {
+        val factory = FakePageFactory()
+        val browsers = SharedBrowserService().apply {
+            this.factory = factory
+            runOnEdt = { it() }
+            loadCss = NO_CSS
+            remoteImagesSetting = { false }
+            syncScheduler = FakeScheduler()
+        }
+        ApplicationManager.getApplication().replaceService(SharedBrowserService::class.java, browsers, testRootDisposable)
+        clickGuideLink()
+        val editor = guideEditors().single()
+        assertEquals(Layout.SHOW_PREVIEW, editor.getLayout())
+        val file = editor.file!!
+        assertNull(file.parent)
+        assertFalse(file.isWritable)
+        val document = FileDocumentManager.getInstance().getDocument(file)!!
+        assertFalse(document.isWritable)
+        assertTrue(document.text.startsWith("# Custom CSS for Edit mode"))
+        (editor.previewEditor as WebEditor).onShown()
+        val page = factory.pages.single()
+        page.deliver(PageMessage.Ready(2))
+        val docId = page.lastDocId()
+        assertEquals(200, page.assets.respond("${AssetRequestHandler.ORIGIN}/doc/$docId").status)
+        assertEquals("No directory: no local file", 404, page.assets.respond("${AssetRequestHandler.ORIGIN}/file/$docId/a.png").status)
+    }
+
+    fun testGuideLinkSelectsTheOpenGuide() {
+        clickGuideLink()
+        myFixture.configureByText("other.md", "# Other\n")
+        clickGuideLink()
+        val guide = guideEditors().single()
+        assertEquals(guide.file, FileEditorManager.getInstance(project).selectedFiles.single())
     }
 }

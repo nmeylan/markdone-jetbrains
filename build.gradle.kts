@@ -139,6 +139,13 @@ tasks {
         gradleVersion = properties("gradleVersion")
         distributionType = Wrapper.DistributionType.BIN
     }
+
+    // docs/css.md stays the single source; the settings page opens the bundled copy.
+    processResources {
+        from("docs/css.md") {
+            into("docs")
+        }
+    }
 }
 
 /*
