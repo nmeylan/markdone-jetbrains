@@ -2,6 +2,7 @@ package ch.nmeylan.markdone.jcef
 
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.util.Disposer
+import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import ch.nmeylan.markdone.editor.WebEditor
 import ch.nmeylan.markdone.sync.FakeScheduler
@@ -175,6 +176,19 @@ class SharedBrowserServiceTest : BasePlatformTestCase() {
         page.deliver(PageMessage.Patch("ffffffffffffffffffffffffffffffff", 1, 0, listOf(ch.nmeylan.markdone.sync.TextPatch(0, 0, "x"))))
         assertTrue(page.sent.isEmpty())
         assertEquals(text, a.document.text)
+    }
+
+    /** Protocol 2.9: without a Git repository every hash is missing; a document not open in the page gets no reply. */
+    fun testCommitsExistAnswersMissingWithoutRepository() {
+        val (page, id) = openedPage(editor("a.md"))
+        page.deliver(PageMessage.CommitsExist("ffffffffffffffffffffffffffffffff", listOf("abc1234")))
+        page.deliver(PageMessage.CommitsExist(id, listOf("abc1234", "0123456789")))
+        PlatformTestUtil.waitWithEventsDispatching("No commits reply", { page.sent.isNotEmpty() }, 10)
+        val reply = page.sent.single()
+        assertEquals("commits", reply["type"].asString)
+        assertEquals(id, reply["docId"].asString)
+        assertTrue(reply["exist"].asJsonArray.isEmpty)
+        assertEquals(listOf("abc1234", "0123456789"), reply["missing"].asJsonArray.map { it.asString })
     }
 
     fun testAssetsServeOnlyDocumentsOpenInThatPage() {

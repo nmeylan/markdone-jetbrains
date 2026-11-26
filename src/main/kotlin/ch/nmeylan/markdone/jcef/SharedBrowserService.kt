@@ -468,7 +468,7 @@ class SharedBrowserService : Disposable {
                 }
             }
             is PageMessage.PathsExist -> answerPathsExist(session, doc, message)
-            is PageMessage.CommitsExist -> LOG.debug("commitsExist ignored")
+            is PageMessage.CommitsExist -> answerCommitsExist(session, doc, message)
             is PageMessage.GotoSource -> editorOf(session, doc)?.owner?.gotoSource(message.pos)
             is PageMessage.Viewport -> session.viewports[doc.docId] = WebEditor.Place(message.top, message.anchor, message.head)
         }
@@ -799,7 +799,13 @@ class SharedBrowserService : Disposable {
         val project = doc.source.project
         when (link.kind) {
             LinkKind.ANCHOR -> Unit
-            LinkKind.COMMIT -> LOG.debug("Commit link ignored")
+            LinkKind.COMMIT -> {
+                if (!CommitResolver.isValidHash(href)) {
+                    LOG.info("Refused commit link of length ${href.length}")
+                    return
+                }
+                CommitResolver.show(project, doc.source.file, href)
+            }
             LinkKind.EXTERNAL -> {
                 val scheme = try {
                     URI(href).scheme?.lowercase()
@@ -842,6 +848,27 @@ class SharedBrowserService : Disposable {
                     addProperty("docId", doc.docId)
                     add("exist", JsonArray().also { a -> exist.forEach(a::add) })
                     add("missing", JsonArray().also { a -> missing.forEach(a::add) })
+                })
+            }
+        }
+    }
+
+    /** Replies `commits`: which of the hashes of [message] are commits of exactly one project repository. */
+    private fun answerCommitsExist(session: Session, doc: DocRef, message: PageMessage.CommitsExist) {
+        ApplicationManager.getApplication().executeOnPooledThread {
+            val existing = CommitResolver.existing(doc.source.project, message.hashes)
+            val exist = JsonArray()
+            val missing = JsonArray()
+            for (hash in message.hashes) {
+                if (hash in existing) exist.add(hash) else missing.add(hash)
+            }
+            runOnEdt {
+                if (session.syncs[doc.docId] == null) return@runOnEdt
+                session.view.send(JsonObject().apply {
+                    addProperty("type", "commits")
+                    addProperty("docId", doc.docId)
+                    add("exist", exist)
+                    add("missing", missing)
                 })
             }
         }
