@@ -3,6 +3,7 @@
 ## 1.0.4
 
 - Better light theme: GitHub colors and a distinct color for each heading level.
+- Tokyo themes: level 6 headings now use their own theme color.
 
 ## 1.0.3 - 2026-11-22
 

@@ -71,7 +71,7 @@ Set them on `:root`. All colours are CSS colours, all fonts are `font-family` li
 | `--md-bg` | `#ffffff` | Background |
 | `--md-accent` | `#0969da` | Footnotes |
 | `--md-muted` | `#59636e` | Quotes, bullets, list numbers, front matter, raw HTML |
-| `--md-heading-fg` | `#0969da` | Heading colour |
+| `--md-heading-fg` | `#0969da` | Heading colour when a level colour is not set (the light `ide` theme sets every level) |
 | `--md-h1-fg` … `--md-h6-fg` | `#0550ae`, `#8250df`, `#116329`, `#953800`, `#0e7490`, `#59636e` | Heading colour per level. The light `ide` theme sets each level, so they do not follow `--md-heading-fg`: to change all heading colours, set each level |
 | `--md-heading-font` | `var(--md-font-body)` | Heading font |
 | `--md-heading-weight` | `600` | Heading weight |
