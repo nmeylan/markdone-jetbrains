@@ -468,6 +468,7 @@ class SharedBrowserService : Disposable {
                 }
             }
             is PageMessage.PathsExist -> answerPathsExist(session, doc, message)
+            is PageMessage.CommitsExist -> LOG.debug("commitsExist ignored")
             is PageMessage.GotoSource -> editorOf(session, doc)?.owner?.gotoSource(message.pos)
             is PageMessage.Viewport -> session.viewports[doc.docId] = WebEditor.Place(message.top, message.anchor, message.head)
         }
@@ -798,6 +799,7 @@ class SharedBrowserService : Disposable {
         val project = doc.source.project
         when (link.kind) {
             LinkKind.ANCHOR -> Unit
+            LinkKind.COMMIT -> LOG.debug("Commit link ignored")
             LinkKind.EXTERNAL -> {
                 val scheme = try {
                     URI(href).scheme?.lowercase()

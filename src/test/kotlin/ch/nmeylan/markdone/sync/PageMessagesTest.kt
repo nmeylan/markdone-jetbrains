@@ -1,8 +1,11 @@
 package ch.nmeylan.markdone.sync
 
+import com.google.gson.JsonParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.nio.file.Files
+import java.nio.file.Path
 
 class PageMessagesTest {
     private val id = "0123456789abcdef0123456789abcdef"
@@ -103,6 +106,7 @@ class PageMessagesTest {
         )
         assertEquals(PageMessage.Link(id, "a.md", LinkKind.RELATIVE), PageMessages.parse("link", """{"type":"link","docId":"$id","href":"a.md","kind":"relative"}"""))
         assertEquals(PageMessage.Link(id, "#x", LinkKind.ANCHOR), PageMessages.parse("link", """{"type":"link","docId":"$id","href":"#x","kind":"anchor"}"""))
+        assertEquals(PageMessage.Link(id, "9d0bd5c", LinkKind.COMMIT), PageMessages.parse("link", """{"type":"link","docId":"$id","href":"9d0bd5c","kind":"commit"}"""))
     }
 
     @Test
@@ -217,6 +221,22 @@ class PageMessagesTest {
         assertNull(pe(""","paths":["${"a".repeat(201)}"]"""))
         assertNull(pe(""","paths":[${List(17) { "\"a.kt\"" }.joinToString(",")}]"""))
         assertNull(pe(""","paths":["a.kt"],"extra":1"""))
+    }
+
+    /** Protocol 2.9: the `commitsExist` of fixture `protocol/fixtures/messages/commits.json`, and invalid variants. */
+    @Test
+    fun commitsExist() {
+        val fixture = JsonParser.parseString(Files.readString(Path.of("protocol/fixtures/messages/commits.json"))).asJsonObject
+        assertEquals(
+            PageMessage.CommitsExist(id, listOf("9d0bd5c", "00093A6", "484c3bd0123456789abcdef0123456789abcdef0", "1234567")),
+            PageMessages.parse("command", fixture.get("commitsExist").toString()),
+        )
+        fun ce(body: String) = PageMessages.parse("command", """{"type":"command","docId":"$id","name":"commitsExist"$body}""")
+        assertNull(ce(""","hashes":["9d0bd5g"]"""))
+        assertNull(ce(""","hashes":["9d0bd5"]"""))
+        assertNull(ce(""","hashes":["${"a".repeat(41)}"]"""))
+        assertNull(ce(""","hashes":[${List(17) { "\"9d0bd5c\"" }.joinToString(",")}]"""))
+        assertNull(ce(""","hashes":["9d0bd5c"],"extra":1"""))
     }
 
     @Test

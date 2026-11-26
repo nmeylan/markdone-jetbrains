@@ -47,6 +47,9 @@ sealed interface PageMessage {
     /** Protocol 2.6: which of [paths] (relative, as written in inline code) are project files; the IDE replies `paths`. */
     data class PathsExist(override val docId: String, val paths: List<String>) : ForDoc
 
+    /** Protocol 2.9: which of [hashes] (as written in inline code) are commits of the project repositories; the IDE replies `commits`. */
+    data class CommitsExist(override val docId: String, val hashes: List<String>) : ForDoc
+
     /** Protocol 2.4: start of the first visible line and the main selection of the page's active document. */
     data class Viewport(override val docId: String, val top: Int, val anchor: Int, val head: Int) : ForDoc
 }
@@ -56,7 +59,7 @@ data class TextPatch(val start: Int, val end: Int, val text: String)
 /** A cell of the table at [from]..[to] (source range of the Lezer `Table` node); row 0 is the header row. */
 data class TableCell(val from: Int, val to: Int, val row: Int, val column: Int)
 
-enum class LinkKind(val id: String) { EXTERNAL("external"), RELATIVE("relative"), ANCHOR("anchor") }
+enum class LinkKind(val id: String) { EXTERNAL("external"), RELATIVE("relative"), ANCHOR("anchor"), COMMIT("commit") }
 
 /**
  * Parses and validates page messages. Runs on a CEF thread, so it is pure and never blocks.
@@ -85,6 +88,10 @@ object PageMessages {
     /** Most paths of one `pathsExist`, and the longest path. */
     const val MAX_PATHS = 16
     const val MAX_PATH_LENGTH = 200
+
+    /** Most hashes of one `commitsExist`; each is an abbreviated or full commit hash. */
+    const val MAX_COMMITS = 16
+    private val COMMIT_HASH = Regex("[0-9a-fA-F]{7,40}")
 
     /** Commands with only `type`, `docId` and `name`. */
     val SIMPLE_COMMANDS = setOf("toggleMode", "find", "undo", "redo", "zoomIn", "zoomOut", "zoomReset")
@@ -200,6 +207,19 @@ object PageMessages {
                     e.asString.takeIf { it.isNotEmpty() && it.length <= MAX_PATH_LENGTH } ?: return null
                 }
                 PageMessage.PathsExist(docId, paths)
+            }
+            "commitsExist" -> {
+                if (!hasKeys(obj, "type", "docId", "name", "hashes")) return null
+                val array = obj.get("hashes")?.takeIf { it.isJsonArray }?.asJsonArray ?: return null
+                if (array.size() > MAX_COMMITS) return null
+                val hashes = ArrayList<String>(array.size())
+                for (element in array) {
+                    if (!element.isJsonPrimitive || !element.asJsonPrimitive.isString) return null
+                    val hash = element.asString
+                    if (!COMMIT_HASH.matches(hash)) return null
+                    hashes += hash
+                }
+                PageMessage.CommitsExist(docId, hashes)
             }
             else -> null
         }

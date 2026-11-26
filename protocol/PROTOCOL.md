@@ -1,4 +1,4 @@
-# IDE ↔ page protocol (version 2.8)
+# IDE ↔ page protocol (version 2.9)
 
 Owner: orchestrator. Both sides implement this contract. A change needs a human checkpoint
 (PLAN.md §8.7 item 4). Fixtures in `protocol/fixtures/*.json` replay these messages on both
@@ -119,7 +119,7 @@ Through `patch`:
 Through `link`:
 
 ```ts
-{ type: "link", docId: string, href: string, kind: "external" | "relative" | "anchor" }   // "anchor": 2.8: no longer sent by the page; the IDE still accepts it
+{ type: "link", docId: string, href: string, kind: "external" | "relative" | "anchor" | "commit" }   // "anchor": 2.8: no longer sent by the page; the IDE still accepts it. "commit": 2.9, href = commit hash
 ```
 
 Through `command`:
@@ -139,6 +139,7 @@ Through `command`:
   row: number, column: number }  // 0-based cell position; row 0 = header row (alignment row not counted)
 { type: "command", docId: string, name: "gotoSource", pos: number }                      // M2: Ctrl/Cmd-click on non-link text → Source mode, caret at pos
 { type: "command", docId: string, name: "pathsExist", paths: string[] }                  // 2.6: ≤ 16 paths, each 1..200 chars; see "File paths in code"
+{ type: "command", docId: string, name: "commitsExist", hashes: string[] }               // 2.9: ≤ 16 hashes, each 7..40 hex chars; see "Commit hashes in code"
 ```
 
 ## IDE → page messages (`window.markdone.receive`)
@@ -157,6 +158,7 @@ Through `command`:
 { type: "flush",    docId: string, seq: number }         // reply: patch with that seq (pending changes or [])
 { type: "writable", docId: string, writable: boolean }
 { type: "paths",    docId: string, exist: string[], missing: string[] }  // 2.6: answer to `pathsExist` (each ≤ 16)
+{ type: "commits",  docId: string, exist: string[], missing: string[] }  // 2.9: answer to `commitsExist` (each ≤ 16)
 { type: "fileChanged", docId: string, path: string }  // 2.7: a .drawio file that the page loaded changed on disk; path = as the page requested it (1..1000 chars)
 { type: "theme",    dark: boolean, fontFamily: string, fontSizePx: number, zoom: number }
 { type: "css",      global: string, project: string | null }   // M2
@@ -268,6 +270,20 @@ relative link does: next to the `.md` file first, then relative to each project 
 absolute, never outside those roots (canonicalized, symlinks resolved). The click sends the existing
 `link` message with `kind: "relative"`. The page keeps the answers per document; `reload` and `close`
 clear them, `activate` clears the `missing` ones.
+
+## Commit hashes in code (protocol 2.9)
+
+Inline code that is a commit hash of a project repository (`9d0bd5c`, the trimmed text matches
+`^[0-9a-f]{7,40}$`, any case) is a link, in the text and in table cells. The page styles it (`.md-commit`)
+only when the commit exists, so it asks the IDE with `commitsExist` for the visible candidates (one message
+after 30 ms, at most 16 hashes, each 7..40 hex chars). The IDE validates each hash again and answers
+`commits` with every asked hash in `exist` or `missing`. A hash exists only when exactly one project
+repository has exactly one commit for it (Git `cat-file --batch-check`, type `commit`); a hash that is
+ambiguous in a repository or found in more than one repository is `missing`. Without the bundled Git
+plugin, every hash is `missing`. Ctrl/Cmd-click sends `link` with `kind: "commit"` and the hash as `href`;
+the IDE shows a chooser at the center of the editor: "Show in Git Log" or "Show Diff". A missing hash
+keeps the inline code look and Ctrl/Cmd-click goes to Source mode (`gotoSource`). The page keeps the
+answers per document; `reload` and `close` clear them.
 
 ## Edit start and Vim (protocol 2.5)
 

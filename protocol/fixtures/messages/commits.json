@@ -1,0 +1,29 @@
+{
+  "description": "Protocol 2.9 (commit hashes in code): messages for L4 on both sides, not a replay (it is in a subfolder: the replay tests read only protocol/fixtures/*.json). `commitsExist` and `link` are what the page sends, `commits` is what the IDE answers. `invalid` messages must be rejected by the page.",
+  "docId": "0123456789abcdef0123456789abcdef",
+  "commitsExist": {
+    "type": "command",
+    "docId": "0123456789abcdef0123456789abcdef",
+    "name": "commitsExist",
+    "hashes": ["9d0bd5c", "00093A6", "484c3bd0123456789abcdef0123456789abcdef0", "1234567"]
+  },
+  "link": {
+    "type": "link",
+    "docId": "0123456789abcdef0123456789abcdef",
+    "href": "9d0bd5c",
+    "kind": "commit"
+  },
+  "commits": {
+    "type": "commits",
+    "docId": "0123456789abcdef0123456789abcdef",
+    "exist": ["9d0bd5c", "00093A6"],
+    "missing": ["484c3bd0123456789abcdef0123456789abcdef0", "1234567"]
+  },
+  "invalid": [
+    { "type": "commits", "docId": "0123456789abcdef0123456789abcdef", "exist": ["9d0bd5c"] },
+    { "type": "commits", "docId": "0123456789abcdef0123456789abcdef", "exist": "9d0bd5c", "missing": [] },
+    { "type": "commits", "docId": "0123456789abcdef0123456789abcdef", "exist": [5], "missing": [] },
+    { "type": "commits", "docId": "0123456789abcdef0123456789abcdef", "exist": [], "missing": [], "extra": 1 },
+    { "type": "commits", "exist": [], "missing": [] }
+  ]
+}
