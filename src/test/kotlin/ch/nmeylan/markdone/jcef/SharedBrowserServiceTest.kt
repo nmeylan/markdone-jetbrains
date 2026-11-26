@@ -5,7 +5,11 @@ import com.intellij.openapi.util.Disposer
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import ch.nmeylan.markdone.editor.WebEditor
 import ch.nmeylan.markdone.sync.FakeScheduler
+import ch.nmeylan.markdone.sync.LinkKind
 import ch.nmeylan.markdone.sync.PageMessage
+import com.intellij.openapi.util.io.FileUtil
+import java.nio.file.Files
+import java.nio.file.Path
 
 /** Browser and document bookkeeping of the shared page, with fake pages. */
 class SharedBrowserServiceTest : BasePlatformTestCase() {
@@ -779,5 +783,35 @@ class SharedBrowserServiceTest : BasePlatformTestCase() {
         ch.nmeylan.markdone.settings.MdProjectSettings.getInstance(project).projectCssPath = "x.css"
         assertEquals(3, loads)
         ch.nmeylan.markdone.settings.MdProjectSettings.getInstance(project).loadState(ch.nmeylan.markdone.settings.MdProjectSettings.ProjectState())
+    }
+
+    /** A real local project directory with `notes/doc.md`; [names] are written as files under it. */
+    private fun projectFiles(vararg names: String): Path {
+        val root = FileUtil.createTempDirectory("markdone-paths", null).toPath().toRealPath()
+        Files.createDirectories(root.resolve("notes"))
+        for (name in names) Files.writeString(root.resolve(name), name)
+        return root
+    }
+
+    private fun resolve(root: Path, path: String, kind: LinkKind, fromProjectRoot: Boolean): Path? =
+        SharedBrowserService.resolveDocumentPath(path, kind, fromProjectRoot, root.resolve("notes"), root, listOf(root))
+
+    fun testInlineCodePathUsesOnlyTheChosenBase() {
+        val root = projectFiles("notes/x.txt", "x.txt")
+        assertEquals(root.resolve("notes/x.txt"), resolve(root, "x.txt", LinkKind.PATH, fromProjectRoot = false))
+        assertEquals(root.resolve("x.txt"), resolve(root, "x.txt", LinkKind.PATH, fromProjectRoot = true))
+        assertNull("No project directory: refused", SharedBrowserService.resolveDocumentPath("x.txt", LinkKind.PATH, true, root.resolve("notes"), null, listOf(root)))
+    }
+
+    fun testFileOnlyUnderTheProjectRootIsMissingNextToTheMarkdownFile() {
+        val root = projectFiles("y.txt")
+        assertNull(resolve(root, "y.txt", LinkKind.PATH, fromProjectRoot = false))
+        assertNull(resolve(root, "y.txt", LinkKind.RELATIVE, fromProjectRoot = false))
+        assertNull("A link ignores the setting", resolve(root, "y.txt", LinkKind.RELATIVE, fromProjectRoot = true))
+    }
+
+    fun testLinkResolvesNextToTheMarkdownFileWithTheSettingOn() {
+        val root = projectFiles("notes/x.txt")
+        assertEquals(root.resolve("notes/x.txt"), resolve(root, "x.txt", LinkKind.RELATIVE, fromProjectRoot = true))
     }
 }

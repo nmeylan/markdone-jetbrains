@@ -90,6 +90,10 @@ class MdConfigurable(private val project: Project) : BoundConfigurable(DISPLAY_N
                         .comment("Shows raw HTML through an allowlist sanitizer; it never runs. Off: shows the HTML source.")
                 }
                 row {
+                    checkBox("Paths are relative to the project root").bindSelected(settings::pathsFromProjectRoot)
+                        .comment("For file paths in inline code. Off: relative to the Markdown file. Applies to documents opened afterwards.")
+                }
+                row {
                     checkBox("Code highlighting").bindSelected(settings::highlight)
                 }
                 row {

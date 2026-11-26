@@ -31,9 +31,9 @@ import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.project.VetoableProjectManagerListener
+import com.intellij.openapi.project.guessProjectDir
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
 import com.intellij.openapi.vfs.newvfs.events.VFileContentChangeEvent
@@ -99,6 +99,9 @@ class SharedBrowserService : Disposable {
     /** One open `Document`, shared by all tabs of the file. */
     internal class DocRef(val docId: String, val document: Document, val source: AssetRequestHandler.DocSource) {
         val editors = LinkedHashSet<WebEditor>()
+
+        // Read once: a settings change applies to documents opened afterwards.
+        val pathsFromProjectRoot = MdSettings.getInstance().pathsFromProjectRoot
     }
 
     /** One browser and the documents open in its page. */
@@ -810,10 +813,10 @@ class SharedBrowserService : Disposable {
                 }
                 BrowserUtil.browse(href)
             }
-            LinkKind.RELATIVE -> {
+            LinkKind.RELATIVE, LinkKind.PATH -> {
                 val path = href.substringBefore('#').substringBefore('?')
                 ApplicationManager.getApplication().executeOnPooledThread {
-                    val target = resolveProjectPath(project, doc.source.file, path)
+                    val target = resolveProjectPath(doc, path, link.kind)
                     if (target == null) {
                         LOG.info("Refused relative link outside the allowed roots or not found")
                         return@executeOnPooledThread
@@ -829,10 +832,10 @@ class SharedBrowserService : Disposable {
         }
     }
 
-    /** Replies `paths`: which of the paths of [message] are project files (same rules as a relative link). */
+    /** Replies `paths`: which of the paths of [message] are project files (same rules as a `path` link). */
     private fun answerPathsExist(session: Session, doc: DocRef, message: PageMessage.PathsExist) {
         ApplicationManager.getApplication().executeOnPooledThread {
-            val (exist, missing) = message.paths.partition { resolveProjectPath(doc.source.project, doc.source.file, it) != null }
+            val (exist, missing) = message.paths.partition { resolveProjectPath(doc, it, LinkKind.PATH) != null }
             runOnEdt {
                 if (session.syncs[doc.docId] == null) return@runOnEdt
                 session.view.send(JsonObject().apply {
@@ -845,18 +848,14 @@ class SharedBrowserService : Disposable {
         }
     }
 
-    /**
-     * The existing file that [path] names, or `null`. A path is relative: next to the `.md` file [file] first, then
-     * to each project content root. Never absolute, never outside those roots. Call it on a pooled thread.
-     */
-    private fun resolveProjectPath(project: Project, file: VirtualFile, path: String): Path? {
+    /** The existing file that [path] of [doc] names, or `null` (see [resolveDocumentPath]). Call it on a pooled thread. */
+    private fun resolveProjectPath(doc: DocRef, path: String, kind: LinkKind): Path? {
         if (path.isEmpty() || path.startsWith('/') || ':' in path) return null
-        val baseDir = AssetRequestHandler.markdownDir(file) ?: return null
+        val project = doc.source.project
         val contentRoots = ReadAction.nonBlocking<List<Path>> { AssetRequestHandler.contentRoots(project) }.executeSynchronously()
-        val roots = contentRoots + listOf(baseDir)
+        val projectDir = if (doc.pathsFromProjectRoot) ReadAction.nonBlocking<Path?> { projectDir(project) }.executeSynchronously() else null
         // File IO outside the read action.
-        return PathRules.resolve(baseDir, path, roots)
-            ?: contentRoots.firstNotNullOfOrNull { PathRules.resolve(it, path, roots) }
+        return resolveDocumentPath(path, kind, doc.pathsFromProjectRoot, AssetRequestHandler.markdownDir(doc.source.file), projectDir, contentRoots)
     }
 
     override fun dispose() {
@@ -876,6 +875,34 @@ class SharedBrowserService : Disposable {
         private val random = SecureRandom()
 
         fun getInstance(): SharedBrowserService = service()
+
+        /**
+         * The existing file that the relative [path] names, or `null`. A [LinkKind.PATH] path with [pathsFromProjectRoot]
+         * is relative to [projectDir], inside [contentRoots] only. Any other path is relative to [markdownDir], inside
+         * [contentRoots] or [markdownDir]. One base, no fallback. Never outside those roots. Does file IO.
+         */
+        internal fun resolveDocumentPath(
+            path: String,
+            kind: LinkKind,
+            pathsFromProjectRoot: Boolean,
+            markdownDir: Path?,
+            projectDir: Path?,
+            contentRoots: List<Path>,
+        ): Path? {
+            if (kind == LinkKind.PATH && pathsFromProjectRoot) {
+                return PathRules.resolve(projectDir ?: return null, path, contentRoots)
+            }
+            val baseDir = markdownDir ?: return null
+            return PathRules.resolve(baseDir, path, contentRoots + baseDir)
+        }
+
+        /** The local directory of [project], or `null` when it has none or it has no local NIO path. Call it inside a read action. */
+        private fun projectDir(project: Project): Path? {
+            if (project.isDisposed) return null
+            val dir = project.guessProjectDir() ?: return null
+            if (!dir.isInLocalFileSystem) return null
+            return dir.fileSystem.getNioPath(dir)
+        }
 
         private fun newDocId(): String = HexFormat.of().formatHex(ByteArray(16).also { random.nextBytes(it) })
 

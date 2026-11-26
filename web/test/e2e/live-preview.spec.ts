@@ -286,7 +286,7 @@ test('path code: styled and clickable only after the IDE says the file exists, a
   await page.locator('.md-table .md-path').click({ modifiers: ['ControlOrMeta'] });
   await frames(page, 2);
   expect(await sent(page, 'link')).toEqual([
-    { type: 'link', docId: 'd1', href: 'src/A.kt', kind: 'relative' },
-    { type: 'link', docId: 'd1', href: 'src/A.kt', kind: 'relative' },
+    { type: 'link', docId: 'd1', href: 'src/A.kt', kind: 'path' },
+    { type: 'link', docId: 'd1', href: 'src/A.kt', kind: 'path' },
   ]);
 });

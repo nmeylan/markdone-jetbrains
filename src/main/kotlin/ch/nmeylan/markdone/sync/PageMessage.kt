@@ -56,7 +56,7 @@ data class TextPatch(val start: Int, val end: Int, val text: String)
 /** A cell of the table at [from]..[to] (source range of the Lezer `Table` node); row 0 is the header row. */
 data class TableCell(val from: Int, val to: Int, val row: Int, val column: Int)
 
-enum class LinkKind(val id: String) { EXTERNAL("external"), RELATIVE("relative"), ANCHOR("anchor") }
+enum class LinkKind(val id: String) { EXTERNAL("external"), RELATIVE("relative"), PATH("path"), ANCHOR("anchor") }
 
 /**
  * Parses and validates page messages. Runs on a CEF thread, so it is pure and never blocks.

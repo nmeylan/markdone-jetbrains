@@ -1,4 +1,4 @@
-# IDE ↔ page protocol (version 2.8)
+# IDE ↔ page protocol (version 2.9)
 
 Owner: orchestrator. Both sides implement this contract. A change needs a human checkpoint
 (PLAN.md §8.7 item 4). Fixtures in `protocol/fixtures/*.json` replay these messages on both
@@ -119,7 +119,7 @@ Through `patch`:
 Through `link`:
 
 ```ts
-{ type: "link", docId: string, href: string, kind: "external" | "relative" | "anchor" }   // "anchor": 2.8: no longer sent by the page; the IDE still accepts it
+{ type: "link", docId: string, href: string, kind: "external" | "relative" | "path" | "anchor" }   // "anchor": 2.8: no longer sent by the page; the IDE still accepts it. "path": 2.9: click on a file path in inline code
 ```
 
 Through `command`:
@@ -265,8 +265,8 @@ the text and in table cells. The page styles it (`.md-path`) only when the file 
 IDE with `pathsExist` for the visible candidates (one message after 30 ms, at most 16 paths, each 1..200
 chars). The IDE answers `paths` with every asked path in `exist` or `missing`. It resolves a path as a
 relative link does: next to the `.md` file first, then relative to each project content root; never
-absolute, never outside those roots (canonicalized, symlinks resolved). The click sends the existing
-`link` message with `kind: "relative"`. The page keeps the answers per document; `reload` and `close`
+absolute, never outside those roots (canonicalized, symlinks resolved). The click sends the
+`link` message with `kind: "path"` (2.9; before: `"relative"`), resolved the same way. The page keeps the answers per document; `reload` and `close`
 clear them, `activate` clears the `missing` ones.
 
 ## Edit start and Vim (protocol 2.5)
