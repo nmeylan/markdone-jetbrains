@@ -403,8 +403,9 @@ class TableEditTest {
         val text = before + piped + after
         val table = TableEdit.parse(text, before.length, before.length + piped.length)!!
         for (action in Action.entries) for (row in -1..4) for (column in -1..3) {
-            val edits = TableEdit.edits(table, action, row, column)
-            assertEquals("$action $row $column", edits != null, TableEdit.isAllowed(table, action, row, column))
+            val target = nextColumn(column, table.columns)
+            val edits = TableEdit.edits(table, action, row, column, target)
+            assertEquals("$action $row $column", edits != null, TableEdit.isAllowed(table, action, row, column, target))
         }
         assertTrue("reformat needs only the table", TableEdit.isAllowed(table, Action.REFORMAT, 99, 99))
     }
@@ -465,7 +466,7 @@ class TableEditTest {
                 for (action in Action.entries) {
                     for (row in 0 until minOf(table.rowCount, 3)) {
                         for (column in 0 until minOf(table.columns, 3)) {
-                            val edits = TableEdit.edits(source, from, to, action, row, column) ?: continue
+                            val edits = TableEdit.edits(source, from, to, action, row, column, nextColumn(column, table.columns)) ?: continue
                             checkEdits(edits)
                             val result = TableEdit.apply(source, edits)
                             val newTable = TableEdit.parse(result, from, result.length)
@@ -489,6 +490,9 @@ class TableEditTest {
         }
         assertTrue("corpus has tables: $tables", tables >= 3)
     }
+
+    /** A `moveColumn` target for [column]: the next column, wrapping to the first. */
+    private fun nextColumn(column: Int, columns: Int): Int = (column + 1) % columns
 
     /** Header lines followed by an alignment row; the table ends at the first blank line. */
     private fun findTables(text: String): List<Pair<Int, Int>> {
