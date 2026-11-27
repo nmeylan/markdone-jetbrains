@@ -391,6 +391,23 @@ test('column resize: a drag on the header border sets the width in the page only
   await expect(page.locator('.md-table th')).toHaveText(['B', 'A']);
   for (const width of await columnWidths(page, 1)) expect(Math.abs(width - (start + 150))).toBeLessThanOrEqual(2);
   for (const width of await columnWidths(page, 0)) expect(width).toBeLessThan(start + 50);
+  // A moves back onto B, the host changes a cell instead: the move is dropped, a later moved table keeps the widths where they are.
+  const a2 = await headerPoint(page, 'A');
+  const b2 = await headerPoint(page, 'B');
+  await page.mouse.move(a2.x, a2.y);
+  await page.mouse.down();
+  await page.mouse.move(b2.x, b2.y, { steps: 5 });
+  await page.mouse.up();
+  await frames(page, 2);
+  expect((await sent(page, 'command')).map((c) => c['action'])).toEqual(['moveColumn', 'moveColumn']);
+  const cell = T_FROM + 1 + moved.indexOf('| 2') + 2;
+  await page.evaluate((at) => window.__harness.external('d1', [{ from: at, to: at, insert: '2' }]), cell);
+  await expect(page.locator('.md-table td').first()).toHaveText('22');
+  const back = '| A | B |\n|:--|--:|\n| 1z | 22 |\n| 3 | `x\\|y` |';
+  await page.evaluate(([from, to, insert]) => window.__harness.external('d1', [{ from, to, insert }]), [T_FROM + 1, T_FROM + 2 + moved.length, back] as const);
+  await expect(page.locator('.md-table th')).toHaveText(['A', 'B']);
+  for (const width of await columnWidths(page, 1)) expect(Math.abs(width - (start + 150))).toBeLessThanOrEqual(2);
+  for (const width of await columnWidths(page, 0)) expect(width).toBeLessThan(start + 50);
 });
 
 test('column resize: a column can be narrower than the cell minimum width; a reload restores the default width', async ({ page, guard }) => {

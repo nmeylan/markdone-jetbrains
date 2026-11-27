@@ -1630,11 +1630,11 @@ interface ColumnWidth {
   width: number;
 }
 
-/** A column move sent to the IDE: the header texts and the source length of the table when it was sent. */
+/** A column move sent to the IDE: the cell texts (by row) and the source length of the table when it was sent. */
 interface PendingColumnMove {
   column: number;
   target: number;
-  headers: readonly string[];
+  cells: readonly (readonly string[])[];
   length: number;
 }
 
@@ -1646,12 +1646,16 @@ interface ColumnWidthMove extends PendingColumnMove {
 const setColumnWidth = StateEffect.define<ColumnWidth>();
 const moveColumnWidth = StateEffect.define<ColumnWidthMove>();
 
-/** Source text of the header cells of `table`, without padding. */
-function headerTexts(state: EditorState, table: SyntaxNode): string[] {
+/** Source text of the cells of `table` by row, without padding. */
+function cellTexts(state: EditorState, table: SyntaxNode): string[][] {
   const model = modelOf(state, table, state.doc.sliceString(table.from, table.to));
-  const texts: string[] = [];
-  for (const cell of model.rows[0]?.cells ?? []) texts.push(state.doc.sliceString(table.from + cell.pos, table.from + cell.end).trim());
-  return texts;
+  const rows: string[][] = [];
+  for (const row of model.rows) {
+    const texts: string[] = [];
+    for (const cell of row.cells) texts.push(state.doc.sliceString(table.from + cell.pos, table.from + cell.end).trim());
+    rows.push(texts);
+  }
+  return rows;
 }
 
 /** `items` with the item at `column` moved to `target`. */
@@ -1662,18 +1666,25 @@ function movedItems<T>(items: readonly T[], column: number, target: number): T[]
   return next;
 }
 
-/** True when the header row of `table` is the one of `move` with its column moved. */
+function sameTexts(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/** True when every row of `table` is the one of `move` with its column moved. */
 function showsMove(state: EditorState, table: SyntaxNode, move: PendingColumnMove): boolean {
-  const headers = headerTexts(state, table);
-  const expected = movedItems(move.headers, move.column, move.target);
-  if (headers.length !== expected.length) return false;
-  for (let i = 0; i < headers.length; i++) if (headers[i] !== expected[i]) return false;
+  const rows = cellTexts(state, table);
+  if (rows.length !== move.cells.length) return false;
+  for (let r = 0; r < rows.length; r++) {
+    if (!sameTexts(rows[r] as string[], movedItems(move.cells[r] as readonly string[], move.column, move.target))) return false;
+  }
   return true;
 }
 
 /**
  * `entry` after the changes of `tr`, at the new table start; null when its table is gone. A change
- * of a table with a pending move ends the move: the widths move only when the header row shows it.
+ * of a table with a pending move ends the move: the widths move only when its cells show it.
  */
 function mapTableWidths(entry: TableWidths, tr: Transaction): TableWidths | null {
   const table = tableAt(tr.state, tr.changes.mapPos(entry.table, 1));
@@ -1721,7 +1732,7 @@ function withColumnWidth(value: readonly TableWidths[], change: ColumnWidth): Ta
 function withPendingMove(value: readonly TableWidths[], move: ColumnWidthMove): readonly TableWidths[] {
   const index = indexOfTable(value, move.table);
   if (index < 0) return value;
-  const pending = { column: move.column, target: move.target, headers: move.headers, length: move.length };
+  const pending = { column: move.column, target: move.target, cells: move.cells, length: move.length };
   return withEntry(value, index, { table: move.table, widths: (value[index] as TableWidths).widths, pending });
 }
 
@@ -2098,7 +2109,7 @@ class HeaderDrag {
     const from = this.view.posAtDOM(this.wrap);
     const table = tableAt(this.view.state, from);
     if (table) {
-      const move = { table: from, column: this.column, target, headers: headerTexts(this.view.state, table), length: table.to - table.from };
+      const move = { table: from, column: this.column, target, cells: cellTexts(this.view.state, table), length: table.to - table.from };
       this.view.dispatch({ effects: moveColumnWidth.of(move) });
     }
     this.command(
