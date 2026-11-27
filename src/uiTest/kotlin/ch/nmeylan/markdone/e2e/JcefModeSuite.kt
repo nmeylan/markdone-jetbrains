@@ -2039,7 +2039,7 @@ abstract class JcefModeSuite(private val mode: String, private val outOfProcess:
         assertEquals(
             "Table submenu items",
             listOf("Insert Row Above", "Insert Row Below", "Insert Column Left", "Insert Column Right", "Remove Row", "Remove Column",
-                "Align Left", "Align Center", "Align Right", "No Alignment", "Reformat Table"),
+                "Align Left", "Align Center", "Align Right", "No Alignment", "Reformat Table", "Sort Ascending", "Sort Descending"),
             sub.map { it.first },
         )
         val (ax, ay) = itemCenter(sub.first { it.first == action }.second)
