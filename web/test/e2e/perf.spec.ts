@@ -144,14 +144,18 @@ test('typing latency: medium.md (5 000 lines, middle) and huge.md (end)', async 
   });
 });
 
+/** Row `r` of the 6-column benchmark table. */
+function benchmarkRow(r: number): string {
+  return `| ${Array.from({ length: 6 }, (_, c) => `cell ${r}.${c}`).join(' | ')} |\n`;
+}
+
 // Typing in the cell editor of a 200-row x 6-column table in the middle of medium.md: the table widget is updated in place.
 test('typing latency: table cell editor (200 x 6 table in medium.md)', async ({ page, guard }) => {
   void guard;
   test.setTimeout(120_000);
   const medium = readCorpus('medium.md');
   const middle = medium.indexOf('\n\n', Math.floor(medium.length / 2)) + 2;
-  const row = (r: number) => `| ${Array.from({ length: 6 }, (_, c) => `cell ${r}.${c}`).join(' | ')} |\n`;
-  const table = `| ${Array.from({ length: 6 }, (_, c) => `Head ${c}`).join(' | ')} |\n${'|---'.repeat(6)}|\n${Array.from({ length: 200 }, (_, r) => row(r)).join('')}\n`;
+  const table = `| ${Array.from({ length: 6 }, (_, c) => `Head ${c}`).join(' | ')} |\n${'|---'.repeat(6)}|\n${Array.from({ length: 200 }, (_, r) => benchmarkRow(r)).join('')}\n`;
   const text = medium.slice(0, middle) + table + medium.slice(middle);
   await gotoHarness(page);
   await openDoc(page, 't', text);

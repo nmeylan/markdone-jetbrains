@@ -1508,18 +1508,26 @@ function tableAt(state: EditorState, pos: number): SyntaxNode | null {
   return null;
 }
 
-/** `edit` after the changes of `tr`; null when its table is gone or the cell is outside the table. */
+/**
+ * `edit` after the changes of `tr`; null when its table is gone or the cell is outside the table.
+ * A change that does not come from the field can move the cell (a row inserted above): its row and
+ * column are then read again at the mapped range.
+ */
 function mapCellEdit(edit: CellEdit, tr: Transaction): CellEdit | null {
   const table = tableAt(tr.state, tr.changes.mapPos(edit.table, 1));
   if (!table) return null;
   const model = modelOf(tr.state, table, tr.state.doc.sliceString(table.from, table.to));
-  if (edit.row >= model.rows.length || edit.column >= model.columns) return null;
-  const external = tr.annotation(cellEditInput) !== true && tr.changes.touchesRange(edit.from, edit.to) !== false;
+  const from = tr.changes.mapPos(edit.from, -1);
+  const typed = tr.annotation(cellEditInput) === true;
+  if (!typed && (from < table.from || from > table.to)) return null;
+  const cell = typed ? { row: edit.row, column: edit.column } : cellAt(model, from - table.from);
+  if (cell.row >= model.rows.length || cell.column >= model.columns) return null;
+  const external = !typed && tr.changes.touchesRange(edit.from, edit.to) !== false;
   return {
     table: table.from,
-    row: edit.row,
-    column: edit.column,
-    from: tr.changes.mapPos(edit.from, -1),
+    row: cell.row,
+    column: cell.column,
+    from,
     to: tr.changes.mapPos(edit.to, 1),
     version: external ? edit.version + 1 : edit.version,
   };
@@ -1894,8 +1902,6 @@ function clicks(command: (c: Command) => void): Extension {
       if (event.button !== 0 || event.ctrlKey || event.metaKey) return false;
       const btn = target.closest<HTMLElement>(`.${TABLE_BUTTON}`);
       const wrap = target.closest<HTMLElement>('.md-table-wrap');
-      // A press anywhere but on a table cell closes the cell editor (a cell press moves it).
-      if (!(wrap && !btn && target.closest('[data-row]'))) CellEditor.of(view)?.close();
       if (target.classList.contains('md-task')) {
         const pos = view.posAtDOM(target);
         const text = view.state.doc.sliceString(pos, pos + 3);
@@ -1947,6 +1953,26 @@ function clicks(command: (c: Command) => void): Extension {
   });
 }
 
+/** A pointer down anywhere but in the cell editor or on a table cell closes the cell editor (a cell press moves it). */
+function closeOnPointerDown(view: EditorView, target: EventTarget | null): void {
+  if (!view.state.field(cellEdit, false)) return;
+  if (target instanceof Element && (target.closest(`.${CELL_EDITOR}`) || (target.closest('.md-table-wrap [data-row]') && !target.closest(`.${TABLE_BUTTON}`)))) return;
+  CellEditor.of(view)?.close();
+}
+
+/** Watches pointer downs in the whole page (margins and the scroller included) for the cell editor. */
+const cellEditCloser = ViewPlugin.fromClass(
+  class {
+    constructor(readonly view: EditorView) {
+      document.addEventListener('pointerdown', this.down, true);
+    }
+    private readonly down = (event: PointerEvent): void => closeOnPointerDown(this.view, event.target);
+    destroy(): void {
+      document.removeEventListener('pointerdown', this.down, true);
+    }
+  },
+);
+
 /** Table cells are widgets: a `paths` answer toggles `md-path` on their path code in place. */
 const pathsPlugin = ViewPlugin.fromClass(
   class {
@@ -1961,5 +1987,5 @@ const pathsPlugin = ViewPlugin.fromClass(
 );
 
 export function livePreview(command: (c: Command) => void): Extension {
-  return [cellEdit, pageCommand.of(command), inlinePlugin, tableField, windowPlugin, pathsPlugin, clicks(command)];
+  return [cellEdit, pageCommand.of(command), cellEditCloser, inlinePlugin, tableField, windowPlugin, pathsPlugin, clicks(command)];
 }

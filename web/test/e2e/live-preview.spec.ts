@@ -206,8 +206,10 @@ test('table header drag: a drop on another header sends moveColumn; a press with
   await expect(page.locator('.md-table')).toHaveCount(1);
 });
 
-const lineOf = (page: Page, prefix: string, docId = 'd1') =>
-  page.evaluate(([d, p]) => (window.__harness.docText(d) ?? '').split('\n').find((l) => l.startsWith(p)) ?? null, [docId, prefix] as const);
+/** The first line of the page document that starts with `prefix`, or null. */
+function lineOf(page: Page, prefix: string, docId = 'd1'): Promise<string | null> {
+  return page.evaluate(([d, p]) => (window.__harness.docText(d) ?? '').split('\n').find((l) => l.startsWith(p)) ?? null, [docId, prefix] as const);
+}
 
 test('cell editor: typing changes only the cell, pipes are escaped, a closing pipe is never escaped; the table stays rendered', async ({ page, guard }) => {
   void guard;
@@ -254,6 +256,12 @@ test('cell editor: Mod-Z goes to the IDE; an IDE change of the cell shows in the
   expect(undone).not.toBe('| 1 | 2xy |');
   await expect(field).toHaveValue((undone ?? '').slice('| 1 | '.length, -' |'.length));
   await expect(field).toBeFocused();
+  // The IDE inserts a row above: the field moves with its cell, typing still edits it.
+  await page.evaluate((at) => window.__harness.external('d1', [{ from: at, to: at, insert: '| 7 | 8 |\n' }]), TABLE_DOC.indexOf('| 1'));
+  await expect(page.locator('.md-table td[data-row="2"] .md-table-cell-editor')).toHaveCount(1);
+  await page.keyboard.type('q');
+  expect(await lineOf(page, '| 1')).toBe(`${(undone ?? '').slice(0, -' |'.length)}q |`);
+  expect(await lineOf(page, '| 7')).toBe('| 7 | 8 |');
 });
 
 test('cell editor: Escape closes it with the caret out of the table; "Edit source" shows the source', async ({ page, guard }) => {
@@ -266,6 +274,14 @@ test('cell editor: Escape closes it with the caret out of the table; "Edit sourc
   await expect(page.locator('.md-table-cell-editor')).toHaveCount(0);
   await expect(page.locator('.md-table')).toHaveCount(1);
   expect(await page.evaluate(() => window.__harness.selection())).toEqual([[T_TO + 1, T_TO + 1]]);
+  // A press in the page margin (a narrow content column), outside the editor content, also closes it.
+  await page.locator('.cm-content').evaluate((content) => (content.style.maxWidth = '600px'));
+  await page.locator('.md-table td', { hasText: '2' }).click();
+  await expect(page.locator('.md-table-cell-editor')).toBeFocused();
+  await page.mouse.click(1000, 40);
+  expect(await page.evaluate(() => document.elementFromPoint(1000, 40)?.closest('.cm-content'))).toBeNull();
+  await expect(page.locator('.md-table-cell-editor')).toHaveCount(0);
+  await expect(page.locator('.md-table')).toHaveCount(1);
   // A table that ends the document: the caret goes to the end of the line above it.
   const last = 'Intro\n\n| A | B |\n|---|---|\n| 1 | 2 |';
   await page.evaluate((t) => window.__harness.load('d2', t), last);
