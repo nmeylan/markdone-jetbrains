@@ -445,6 +445,8 @@
     padding: 4px 10px;
   }
   .md-table th {
+    /* Room for the sort button, so it never covers the header text. */
+    padding-right: 28px;
     font-weight: 600;
     background: var(--md-table-header-bg);
   }
@@ -758,8 +760,8 @@
     top: -20px;
   }
   .md-table-col-sort {
-    top: -20px;
-    left: calc(50% + 11px);
+    right: 5px;
+    top: calc(50% - 9px);
   }
   .md-table-row-before {
     left: -22px;
