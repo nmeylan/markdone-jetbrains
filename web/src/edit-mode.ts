@@ -25,6 +25,9 @@ export interface EditSettings {
 /** True while the page waits for a double-click to be edited: a single click then leaves a rendered table as it is. */
 export const awaitingDoubleClick = Facet.define<boolean, boolean>({ combine: (values) => values.some(Boolean) });
 
+/** Ends the double-click edit, for Escape in a field of the page that the editor's key handlers do not see. */
+export const endDoubleClickEdit = Facet.define<(view: EditorView) => void, ((view: EditorView) => void) | null>({ combine: (values) => values[0] ?? null });
+
 /** The block an edit started in (a paragraph, list item, table, code block...): the whole line when no block is there. */
 function blockAt(state: EditorState, pos: number): { from: number; to: number } {
   let n = syntaxTree(state).resolveInner(pos, 1);
@@ -74,6 +77,8 @@ export class EditMode {
     private readonly command: (c: Command) => void,
     /** Document position of a mouse event (a rendered table cell maps to its source). */
     private readonly posAt: (view: EditorView, event: MouseEvent) => number | null,
+    /** Opens the cell editor in the rendered table cell of a mouse event; false when there is none. */
+    private readonly openCell: (view: EditorView, event: MouseEvent) => boolean,
   ) {
     /*
      * Not editing: the content stays focusable (select and copy text, move the caret), but no local
@@ -95,6 +100,7 @@ export class EditMode {
     // Before the Vim slot: Escape is checked before Vim sees it.
     this.extension = [
       this.gate.of([]),
+      endDoubleClickEdit.of((view) => this.end(view)),
       Prec.highest(
         EditorView.domEventHandlers({
           dblclick: (event, view) => this.onDoubleClick(event, view),
@@ -192,7 +198,9 @@ export class EditMode {
     if (view.state.readOnly || target.closest(BUTTONS)) return false;
     // A table cell or an HTML block: its first click did not move the caret. Other widgets: their click did.
     const pos = target.closest('.md-table-wrap, .md-html') ? this.posAt(view, event) : target.closest(WIDGETS) ? null : view.posAtCoords({ x: event.clientX, y: event.clientY });
-    this.arm(view, pos);
+    // A table cell: the cell editor opens first (the caret is then in the cell), so the table stays rendered.
+    const opened = target.closest('.md-table-wrap') !== null && this.openCell(view, event);
+    this.arm(view, opened ? null : pos);
     view.focus();
     return true;
   }
@@ -248,6 +256,10 @@ export class EditMode {
     setTimeout(() => {
       if (this.armed && document.hasFocus() && !view.dom.contains(document.activeElement)) this.disarm(view);
     }, 0);
+  }
+
+  private end(view: EditorView): void {
+    if (this.doubleClick && this.armed) this.disarm(view);
   }
 
   private disarm(view: EditorView): void {

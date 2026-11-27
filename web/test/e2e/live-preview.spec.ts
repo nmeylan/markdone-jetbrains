@@ -160,14 +160,12 @@ test('table widget: rendered with alignment; hover buttons send tableAction; car
   // The buttons do not move the caret and change nothing.
   expect(await page.evaluate(() => window.__harness.selection())).toEqual([[0, 0]]);
   expect(await page.evaluate(() => window.markdone?.__debug.docChanges('d1'))).toBe(0);
-  // A click on a cell: caret at the cell source, the source is shown.
+  // A click on a cell: the cell editor opens in it, caret at the cell source, the table stays rendered.
   await page.locator('.md-table td', { hasText: '2' }).click();
+  await expect(page.locator('.md-table td .md-table-cell-editor')).toHaveValue('2');
   expect(await page.evaluate(() => window.__harness.selection())).toEqual([[TABLE_DOC.indexOf('2 |'), TABLE_DOC.indexOf('2 |')]]);
-  await expect(page.locator('.md-table')).toHaveCount(0);
-  await expect(page.locator('.md-table-src')).toHaveCount(4);
-  // Caret out again: rendered.
-  await caret(page, TABLE_DOC.length - 1);
   await expect(page.locator('.md-table')).toHaveCount(1);
+  await expect(page.locator('.md-table-src')).toHaveCount(0);
   // Read-only: no buttons.
   await page.evaluate(() => window.markdone?.receive({ type: 'writable', docId: 'd1', writable: false }));
   await wrap.hover();
@@ -199,12 +197,88 @@ test('table header drag: a drop on another header sends moveColumn; a press with
   ]);
   expect(await page.evaluate(() => window.__harness.selection())).toEqual([[0, 0]]);
   expect(await page.evaluate(() => window.markdone?.__debug.docChanges('d1'))).toBe(0);
-  // Press and release without movement: caret at the header cell source.
+  // Press and release without movement: the cell editor opens in the header cell.
   await page.mouse.move(a.x, a.y);
   await page.mouse.down();
   await page.mouse.up();
+  await expect(page.locator('.md-table th .md-table-cell-editor')).toHaveValue('A');
   expect(await page.evaluate(() => window.__harness.selection())).toEqual([[TABLE_DOC.indexOf('A |'), TABLE_DOC.indexOf('A |')]]);
+  await expect(page.locator('.md-table')).toHaveCount(1);
+});
+
+const lineOf = (page: Page, prefix: string, docId = 'd1') =>
+  page.evaluate(([d, p]) => (window.__harness.docText(d) ?? '').split('\n').find((l) => l.startsWith(p)) ?? null, [docId, prefix] as const);
+
+test('cell editor: typing changes only the cell, pipes are escaped, a closing pipe is never escaped; the table stays rendered', async ({ page, guard }) => {
+  void guard;
+  await openHarness(page, TABLE_DOC);
+  await caret(page, 0);
+  await page.locator('.md-table td', { hasText: '2' }).click();
+  const field = page.locator('.md-table-cell-editor');
+  await expect(field).toBeFocused();
+  await page.keyboard.type('x y|');
+  await expect(field).toHaveValue('2x y\\|');
+  expect(await lineOf(page, '| 1')).toBe('| 1 | 2x y\\| |');
+  await expect(page.locator('.md-table')).toHaveCount(1);
+  await expect(page.locator('.md-table-src')).toHaveCount(0);
+  // Compact cells: a trailing backslash gets a space before the pipe.
+  await page.evaluate(() => window.__harness.load('d2', 'Intro\n\n|a|b|\n|-|-|\n|c|d|\n'));
+  const a = await headerPoint(page, 'a');
+  await page.mouse.click(a.x, a.y);
+  await expect(field).toBeFocused();
+  await page.keyboard.type('\\');
+  await expect(field).toHaveValue('a\\');
+  expect(await lineOf(page, '|a', 'd2')).toBe('|a\\ |b|');
+  await page.evaluate(() => window.__harness.settled());
+  expect(await page.evaluate(() => window.__harness.hostText('d2'))).toBe('Intro\n\n|a\\ |b|\n|-|-|\n|c|d|\n');
+});
+
+test('cell editor: Mod-Z goes to the IDE; an IDE change of the cell shows in the field', async ({ page, guard }) => {
+  void guard;
+  await openHarness(page, TABLE_DOC);
+  await page.evaluate(() => (window.__harness.options.autoUndo = false));
+  await caret(page, 0);
+  await page.locator('.md-table td', { hasText: '2' }).click();
+  const field = page.locator('.md-table-cell-editor');
+  await expect(field).toBeFocused();
+  await page.keyboard.type('xy');
+  await page.evaluate(() => window.__harness.settled());
+  await page.keyboard.press('ControlOrMeta+z');
+  await frames(page, 2);
+  expect((await sent(page, 'command')).map((c) => c['name'])).toEqual(['undo']);
+  expect(await lineOf(page, '| 1')).toBe('| 1 | 2xy |');
+  await expect(field).toHaveValue('2xy');
+  // The IDE runs the undo: its `change` rewrites the cell, the field follows.
+  await page.evaluate(() => window.__harness.undo('d1'));
+  const undone = await lineOf(page, '| 1');
+  expect(undone).not.toBe('| 1 | 2xy |');
+  await expect(field).toHaveValue((undone ?? '').slice('| 1 | '.length, -' |'.length));
+  await expect(field).toBeFocused();
+});
+
+test('cell editor: Escape closes it with the caret out of the table; "Edit source" shows the source', async ({ page, guard }) => {
+  void guard;
+  await openHarness(page, TABLE_DOC);
+  await caret(page, 0);
+  await page.locator('.md-table td', { hasText: '2' }).click();
+  await expect(page.locator('.md-table-cell-editor')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.md-table-cell-editor')).toHaveCount(0);
+  await expect(page.locator('.md-table')).toHaveCount(1);
+  expect(await page.evaluate(() => window.__harness.selection())).toEqual([[T_TO + 1, T_TO + 1]]);
+  // A table that ends the document: the caret goes to the end of the line above it.
+  const last = 'Intro\n\n| A | B |\n|---|---|\n| 1 | 2 |';
+  await page.evaluate((t) => window.__harness.load('d2', t), last);
+  await page.locator('.md-table td', { hasText: '2' }).click();
+  await expect(page.locator('.md-table-cell-editor')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.md-table-cell-editor')).toHaveCount(0);
+  expect(await page.evaluate(() => window.__harness.selection())).toEqual([['Intro\n'.length, 'Intro\n'.length]]);
+  await page.locator('.md-table-wrap').hover();
+  await page.locator('.md-table-source').click();
   await expect(page.locator('.md-table')).toHaveCount(0);
+  await expect(page.locator('.md-table-src')).toHaveCount(3);
+  expect(await page.evaluate(() => window.__harness.selection())).toEqual([[last.indexOf('| A'), last.indexOf('| A')]]);
 });
 
 test('table in a list item or a quote: the items and quote lines after the table are decorated', async ({ page, guard }) => {

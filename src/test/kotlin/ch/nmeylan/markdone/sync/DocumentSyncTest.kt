@@ -469,6 +469,23 @@ class DocumentSyncTest : BasePlatformTestCase() {
         assertEquals("xyz", document.text)
     }
 
+    /** The table cell editor replaces the whole cell content on each keystroke: the burst is still one undo step. */
+    fun testCellContentReplacementsAreOneUndoStep() {
+        val text = "| A |\n|---|\n| 1 |\n"
+        open(text)
+        val editor = textEditor()
+        val cell = text.indexOf("1 |")
+        var content = "1"
+        for ((index, char) in "xyz".withIndex()) {
+            scheduler.now = (index * 0.1 * 1_000_000_000).toLong()
+            patch(++typed, version.value, TextPatch(cell, cell + content.length, content + char))
+            content += char
+        }
+        assertEquals("| A |\n|---|\n| 1xyz |\n", document.text)
+        undo(editor)
+        assertEquals(text, document.text)
+    }
+
     fun testNewlineStartsAnUndoGroup() {
         open("")
         val editor = textEditor()

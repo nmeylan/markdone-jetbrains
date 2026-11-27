@@ -16,7 +16,7 @@ import { setPathRequester } from './paths';
 import { Controller, type FetchResult, RESTORE_FRAMES, type ViewPort, lookRestoring, movesView } from './controller';
 import { EditMode } from './edit-mode';
 import { markdownLanguage } from './language';
-import { drawioFileChanged, hasTableSelection, livePreview, posAtEvent, refresh, setDarkTheme, setRenderSettings, tableAtEvent, withCurrentSettings } from './live-preview';
+import { drawioFileChanged, hasTableSelection, livePreview, openCellAtEvent, posAtEvent, refresh, setDarkTheme, setRenderSettings, tableAtEvent, withCurrentSettings } from './live-preview';
 import { type IdeMessage, PROTOCOL_VERSION, type PageMessage, hostFunction, validateIdeMessage } from './protocol';
 import { applyUserCss, editorTheme } from './theme';
 
@@ -226,6 +226,7 @@ const editMode = new EditMode(
   () => view,
   (command) => controller.command(command),
   posAtEvent,
+  openCellAtEvent,
 );
 
 /** Extensions of every document state. */

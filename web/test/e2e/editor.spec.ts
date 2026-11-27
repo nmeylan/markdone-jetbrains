@@ -104,6 +104,10 @@ test('widgets: table until the caret enters, check box toggles, hr, data: image,
   await expect(table.locator('th').first()).toHaveText('A');
   await expect(table.locator('td').nth(1)).toHaveCSS('text-align', 'right');
   await table.locator('td').first().click();
+  await expect(page.locator('.md-table-cell-editor')).toHaveValue('1');
+  await expect(page.locator('.md-table')).toHaveCount(1);
+  await page.locator('.md-table-wrap').hover();
+  await page.locator('.md-table-source').click();
   await expect(page.locator('.md-table')).toHaveCount(0);
   await expect(page.locator('.md-table-src').first()).toContainText('| A | B |');
   await page.evaluate(() => window.__harness.edit({ kind: 'cursor', from: 0 }));

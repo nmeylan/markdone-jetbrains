@@ -37,6 +37,14 @@
       "unit": "ms",
       "budget": 33
     },
+    "tableCellKeystrokeProcessingMs": {
+      "unit": "ms",
+      "budget": 16
+    },
+    "tableCellKeystrokeToFrameMs": {
+      "unit": "ms",
+      "budget": 33
+    },
     "keystrokeToDocumentMs": {
       "unit": "ms",
       "budget": 36.7

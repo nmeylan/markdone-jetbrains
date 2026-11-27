@@ -129,20 +129,29 @@ test('vim on: mappings from the vimrc apply; a later settings message without th
   expect(await page.evaluate(() => window.__harness.hostText('d1'))).toBe('ello\n');
 });
 
-test('double-click edit on: a single click on a table keeps it rendered; a double-click shows its source with the caret in the cell', async ({ page, guard }) => {
+test('double-click edit on: a single click on a table keeps it rendered; a double-click opens the cell editor; Escape ends both', async ({ page, guard }) => {
   void guard;
   await gotoHarness(page);
-  await page.evaluate(() => window.__harness.load('d1', 'text\n\n| A | B |\n| - | - |\n| 1 | 2 |\n'));
+  const text = 'text\n\n| A | B |\n| - | - |\n| one two | 2 |\n';
+  await page.evaluate((t) => window.__harness.load('d1', t), text);
   await settings(page, { doubleClickEdit: true });
   await expect(page.locator('.md-table')).toHaveCount(1);
-  await page.locator('.md-table td').first().click();
+  const cell = page.locator('.md-table td').first();
+  await cell.click();
   await frames(page, 2);
+  await expect(page.locator('.md-table-cell-editor')).toHaveCount(0);
   await expect(page.locator('.md-table')).toHaveCount(1);
   expect(await editable(page)).toBe('false');
-  await page.locator('.md-table td').first().dblclick();
-  await expect(page.locator('.md-table')).toHaveCount(0);
-  await expect(page.locator('.md-table-src').first()).toContainText('| A | B |');
+  await cell.dblclick();
+  await expect(page.locator('.md-table-cell-editor')).toHaveValue('one two');
+  await expect(page.locator('.md-table-cell-editor')).toBeFocused();
+  await expect(page.locator('.md-table')).toHaveCount(1);
+  expect(await page.evaluate(() => window.__harness.selection())).toEqual([[text.indexOf('one'), text.indexOf('one')]]);
   expect(await editable(page)).toBe('true');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.md-table-cell-editor')).toHaveCount(0);
+  await expect(page.locator('.md-table')).toHaveCount(1);
+  expect(await editable(page)).toBe('false');
 });
 
 test('double-click edit on: text can be selected and copied without an edit; typing does nothing', async ({ page, guard }) => {

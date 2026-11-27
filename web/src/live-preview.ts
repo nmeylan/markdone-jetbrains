@@ -24,11 +24,11 @@
  * md-drawio-message, md-drawio-error, md-drawio-pending, hljs-*.
  */
 import { syntaxTree } from '@codemirror/language';
-import { type EditorState, type Extension, type Range, StateEffect, StateField } from '@codemirror/state';
+import { Annotation, type EditorState, type Extension, Facet, type Range, StateEffect, StateField, type Transaction } from '@codemirror/state';
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view';
 import type { SyntaxNode, SyntaxNodeRef } from '@lezer/common';
 
-import { awaitingDoubleClick } from './edit-mode';
+import { awaitingDoubleClick, endDoubleClickEdit } from './edit-mode';
 import { docIdFacet } from './controller';
 import { DEFAULT_PATTERN, type DrawioRef, parseDrawioRef } from './drawio-ref';
 import { Lru, hash53, heavyStats, keyOf, lazy } from './heavy/cache';
@@ -37,7 +37,7 @@ import { type ImageSource, resolveImage } from './images';
 import { type InlineHtml, inlineHtmlOf } from './html-tags';
 import { pathExists, pathsChanged } from './paths';
 import type { Command } from './protocol';
-import { type TableButtonKind, type TableModel, cellAt, tableActionFor, tableModel } from './table-model';
+import { type CellModel, type RowModel, type Segment, type TableButtonKind, type TableModel, cellAt, endsWithEscape, escapeCellPipes, tableActionFor, tableModel } from './table-model';
 
 /** Counters for tests: work per build must not grow with the document. */
 export const stats = {
@@ -296,10 +296,67 @@ export function hasTableSelection(): boolean {
 /** Class of the hover buttons of the table widget (data-kind, data-index). */
 const TABLE_BUTTON = 'md-table-btn';
 
+/** Class of the cell editor's text field. */
+const CELL_EDITOR = 'md-table-cell-editor';
+
 /** Class suffix of a table hover button: its glyph and color. */
 function buttonClass(kind: TableButtonKind): string {
-  if (kind === 'sort') return 'sort';
+  if (kind === 'sort' || kind === 'source') return kind;
   return kind.startsWith('add') ? 'add' : 'remove';
+}
+
+/** The cell of a table widget that holds the cell editor, and the `cellEdit` version its value was read at. */
+interface EditingCell {
+  row: number;
+  column: number;
+  version: number;
+}
+
+function sameEditing(a: EditingCell | null, b: EditingCell | null): boolean {
+  return a === b || (a !== null && b !== null && a.row === b.row && a.column === b.column && a.version === b.version);
+}
+
+function editingAt(editing: EditingCell | null, row: number, column: number): boolean {
+  return editing !== null && editing.row === row && editing.column === column;
+}
+
+/** DOM of one rendered piece of cell text. */
+function segmentNode(segment: Segment, docId: string): Node {
+  if ('br' in segment) return document.createElement('br');
+  if (!segment.cls) return document.createTextNode(segment.text);
+  const span = document.createElement('span');
+  span.className = segment.cls;
+  span.textContent = segment.text;
+  // Path code: `md-path` once the IDE said the file exists (`pathsPlugin` updates it later).
+  const path = segment.cls.split(' ').includes('md-code') ? codePath(segment.text) : null;
+  if (path) {
+    span.dataset['path'] = path;
+    if (pathExists(docId, path)) span.classList.add('md-path');
+  }
+  return span;
+}
+
+/** Puts the rendered content of `cell` in `td`, before its hover buttons. */
+function fillCell(td: HTMLElement, cell: CellModel, docId: string): void {
+  const before = td.querySelector(`:scope > .${TABLE_BUTTON}`);
+  for (const segment of cell.segments) td.insertBefore(segmentNode(segment, docId), before);
+}
+
+/** Removes the content of `td` (its text or the cell editor), not its hover buttons. */
+function clearCell(td: HTMLElement): void {
+  for (let node = td.firstChild; node && !(node instanceof HTMLElement && node.classList.contains(TABLE_BUTTON)); node = td.firstChild) node.remove();
+}
+
+/** Width of the content box of `td`: the cell editor keeps the column width. */
+function contentWidth(td: HTMLElement): number {
+  const style = getComputedStyle(td);
+  return td.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+}
+
+/** The cell editor's field in `td`, instead of the cell content. */
+function putCellField(view: EditorView, td: HTMLElement, width: number): void {
+  clearCell(td);
+  td.insertBefore(cellField(view, width), td.firstChild);
 }
 
 class TableWidget extends WidgetType {
@@ -307,11 +364,12 @@ class TableWidget extends WidgetType {
     readonly source: string,
     readonly model: TableModel,
     readonly html: boolean,
+    readonly editing: EditingCell | null,
   ) {
     super();
   }
   override eq(other: TableWidget): boolean {
-    return other.source === this.source && other.html === this.html;
+    return other.source === this.source && other.html === this.html && sameEditing(other.editing, this.editing);
   }
   override get estimatedHeight(): number {
     // Default theme: ~31.4 px per row + the wrapper padding.
@@ -353,26 +411,8 @@ class TableWidget extends WidgetType {
         td.dataset['pos'] = String(cell.pos);
         const align = model.aligns[c];
         if (align) td.style.textAlign = align;
-        for (const seg of cell.segments) {
-          if ('br' in seg) {
-            td.appendChild(document.createElement('br'));
-            continue;
-          }
-          if (!seg.cls) {
-            td.appendChild(document.createTextNode(seg.text));
-            continue;
-          }
-          const span = document.createElement('span');
-          span.className = seg.cls;
-          span.textContent = seg.text;
-          // Path code: `md-path` once the IDE said the file exists (`pathsPlugin` updates it later).
-          const path = seg.cls.split(' ').includes('md-code') ? codePath(seg.text) : null;
-          if (path) {
-            span.dataset['path'] = path;
-            if (pathExists(docId, path)) span.classList.add('md-path');
-          }
-          td.appendChild(span);
-        }
+        if (editingAt(this.editing, r, c)) td.appendChild(cellField(view, 0));
+        else fillCell(td, cell, docId);
         if (r === 0) {
           td.appendChild(button('addColumn', c, 'Insert column', 'col-before'));
           if (c === columns - 1) td.appendChild(button('addColumn', columns, 'Insert column', 'col-after'));
@@ -388,13 +428,55 @@ class TableWidget extends WidgetType {
       });
     });
     wrap.appendChild(table);
+    wrap.appendChild(button('source', 0, 'Edit source', 'top-right'));
     return wrap;
+  }
+  /*
+   * Same shape (rows, columns, alignments): the cells whose source changed get their new content,
+   * the positions are updated and the cell editor moves to the edited cell. The field value is read
+   * again only when a change that did not come from the field changed its range.
+   */
+  override updateDOM(dom: HTMLElement, view: EditorView, from: TableWidget): boolean {
+    const { model } = this;
+    const old = from.model;
+    if (from.html !== this.html || old.rows.length !== model.rows.length || old.columns !== model.columns || old.aligns.join() !== model.aligns.join()) return false;
+    const table = dom.querySelector('table');
+    if (!table) return false;
+    dom.dataset['length'] = String(this.source.length);
+    for (let r = 0; r < model.rows.length; r++) {
+      const cells = (model.rows[r] as RowModel).cells;
+      const oldCells = (old.rows[r] as RowModel).cells;
+      const tr = table.rows[r];
+      if (!tr) return false;
+      for (let c = 0; c < cells.length; c++) {
+        const td = tr.cells[c];
+        if (!td) return false;
+        this.updateCell(view, td, r, c, cells[c] as CellModel, from, oldCells[c] as CellModel);
+      }
+    }
+    return true;
+  }
+  /** One cell in `updateDOM`: its position, then the cell editor, or the rendered text when its source changed. */
+  private updateCell(view: EditorView, td: HTMLElement, row: number, column: number, cell: CellModel, from: TableWidget, oldCell: CellModel): void {
+    if (cell.pos !== oldCell.pos) td.dataset['pos'] = String(cell.pos);
+    const editing = editingAt(this.editing, row, column);
+    const wasEditing = editingAt(from.editing, row, column);
+    if (editing && !wasEditing) {
+      putCellField(view, td, contentWidth(td));
+    } else if (editing) {
+      if (this.editing?.version !== from.editing?.version) resetCellField(view, td);
+    } else if (wasEditing || this.source.slice(cell.pos, cell.end) !== from.source.slice(oldCell.pos, oldCell.end)) {
+      clearCell(td);
+      fillCell(td, cell, view.state.facet(docIdFacet));
+    }
   }
   /*
    * Waiting for a double-click: the editor leaves a left click in the table to the browser, so the
    * cell text can be selected and copied and the table stays rendered. The "+"/"×" buttons still get it.
    */
   override ignoreEvent(event: Event): boolean {
+    // The cell editor's field handles its own events.
+    if (event.target instanceof Element && event.target.closest(`.${CELL_EDITOR}`)) return true;
     // A selection in the rendered table: the browser copies what the user sees (HTML and tab-separated text).
     if (event.type === 'copy') return hasTableSelection();
     if (event.type !== 'mousedown' || (event as MouseEvent).button !== 0 || !(event.target instanceof HTMLElement)) return false;
@@ -1212,7 +1294,9 @@ function modelOf(state: EditorState, table: SyntaxNode, source: string): TableMo
 
 function tableWidget(state: EditorState, table: SyntaxNode): Decoration {
   const source = state.doc.sliceString(table.from, table.to);
-  return Decoration.replace({ widget: new TableWidget(source, modelOf(state, table, source), features.html), block: true });
+  const edit = state.field(cellEdit, false);
+  const editing = edit && edit.table === table.from ? { row: edit.row, column: edit.column, version: edit.version } : null;
+  return Decoration.replace({ widget: new TableWidget(source, modelOf(state, table, source), features.html, editing), block: true });
 }
 
 /** Longest paragraph that can be a draw.io reference. */
@@ -1289,6 +1373,8 @@ function buildTables(state: EditorState, windows: Win[]): DecorationSet {
   const done = new Set<number>();
   let nodes = 0;
   const tree = syntaxTree(state);
+  // The table with the cell editor stays rendered while the caret is in it.
+  const editedTable = state.field(cellEdit, false)?.table ?? -1;
   for (const w of windows) {
     tree.iterate({
       from: w.from,
@@ -1296,7 +1382,7 @@ function buildTables(state: EditorState, windows: Win[]): DecorationSet {
       enter: (ref) => {
         nodes++;
         if (ref.name === 'Table' || ref.name === 'BlockMath' || ref.name === 'FencedCode' || ref.name === 'HTMLBlock') {
-          if (!done.has(ref.from) && !touches(state, ref.from, ref.to)) {
+          if (!done.has(ref.from) && ((ref.name === 'Table' && ref.from === editedTable) || !touches(state, ref.from, ref.to))) {
             const deco = blockWidget(state, ref.node);
             if (deco) out.push(deco.range(ref.from, ref.to));
           }
@@ -1337,17 +1423,19 @@ export const tableField = StateField.define<TableState>({
   update(value, tr) {
     let win = value.win;
     let changed = false;
+    let cellEditChanged = false;
     for (const e of tr.effects) {
       if (e.is(setWindow)) {
         win = e.value;
         changed = true;
       }
       if (e.is(refresh)) changed = true;
+      if (e.is(openCellEdit) || e.is(closeCellEdit)) cellEditChanged = true;
     }
     if (!changed && tr.docChanged) {
       win = { from: tr.changes.mapPos(win.from, -1), to: tr.changes.mapPos(win.to, 1) };
     }
-    if (changed || tr.docChanged || tr.selection || syntaxTree(tr.startState) !== syntaxTree(tr.state)) {
+    if (changed || cellEditChanged || tr.docChanged || tr.selection || syntaxTree(tr.startState) !== syntaxTree(tr.state)) {
       return { win, decos: buildTables(tr.state, windowsFor(tr.state, win)), gen: generation };
     }
     return value;
@@ -1391,6 +1479,233 @@ const windowPlugin = ViewPlugin.fromClass(
     }
   },
 );
+
+/* ---------- Cell editor: a text field in a rendered table cell that edits the cell source ---------- */
+
+/** The cell with the cell editor and the source range [from, to) its field edits (the cell content without its padding). */
+interface CellEditTarget {
+  /** Start of the table. */
+  table: number;
+  row: number;
+  column: number;
+  from: number;
+  to: number;
+}
+
+interface CellEdit extends CellEditTarget {
+  /** Increases when a change that does not come from the field changes [from, to): the field then shows the document again. */
+  version: number;
+}
+
+const openCellEdit = StateEffect.define<CellEditTarget>();
+const closeCellEdit = StateEffect.define<null>();
+/** A change typed in the cell editor. */
+const cellEditInput = Annotation.define<boolean>();
+
+/** The `Table` node around `pos`, or null. */
+function tableAt(state: EditorState, pos: number): SyntaxNode | null {
+  for (let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1); node; node = node.parent) if (node.name === 'Table') return node;
+  return null;
+}
+
+/** `edit` after the changes of `tr`; null when its table is gone or the cell is outside the table. */
+function mapCellEdit(edit: CellEdit, tr: Transaction): CellEdit | null {
+  const table = tableAt(tr.state, tr.changes.mapPos(edit.table, 1));
+  if (!table) return null;
+  const model = modelOf(tr.state, table, tr.state.doc.sliceString(table.from, table.to));
+  if (edit.row >= model.rows.length || edit.column >= model.columns) return null;
+  const external = tr.annotation(cellEditInput) !== true && tr.changes.touchesRange(edit.from, edit.to) !== false;
+  return {
+    table: table.from,
+    row: edit.row,
+    column: edit.column,
+    from: tr.changes.mapPos(edit.from, -1),
+    to: tr.changes.mapPos(edit.to, 1),
+    version: external ? edit.version + 1 : edit.version,
+  };
+}
+
+const cellEdit = StateField.define<CellEdit | null>({
+  create: () => null,
+  update(value, tr) {
+    let next = value && tr.docChanged ? mapCellEdit(value, tr) : value;
+    for (const e of tr.effects) {
+      if (e.is(openCellEdit)) next = { ...e.value, version: next?.version ?? 0 };
+      if (e.is(closeCellEdit)) next = null;
+    }
+    return next;
+  },
+});
+
+/** The page's command sender (`livePreview` argument), for keys handled inside a widget. */
+const pageCommand = Facet.define<(c: Command) => void, ((c: Command) => void) | null>({ combine: (values) => values[0] ?? null });
+
+const MAC = /Mac/.test(navigator.platform);
+
+/** Range math of the cell editor for one cell of a rendered table. */
+class CellEditor {
+  constructor(
+    readonly view: EditorView,
+    /** Start of the table. */
+    readonly table: number,
+    readonly row: number,
+    readonly column: number,
+  ) {}
+
+  /** The editor of the open cell editor, or null. */
+  static of(view: EditorView): CellEditor | null {
+    const edit = view.state.field(cellEdit, false);
+    return edit ? new CellEditor(view, edit.table, edit.row, edit.column) : null;
+  }
+
+  /** Opens the field in the cell, with the caret at the cell source; false when the table has no such cell. */
+  open(): boolean {
+    const { state } = this.view;
+    const node = tableAt(state, this.table);
+    if (!node || node.from !== this.table) return false;
+    const cell = modelOf(state, node, state.doc.sliceString(node.from, node.to)).rows[this.row]?.cells[this.column];
+    if (!cell) return false;
+    const content = this.content(this.table + cell.pos, this.table + cell.end);
+    this.view.dispatch({ selection: { anchor: this.table + cell.pos }, effects: openCellEdit.of(this.target(content.from, content.to)) });
+    return true;
+  }
+
+  /** Writes the field value into the cell: unescaped pipes escaped, a closing pipe never escaped. */
+  input(field: HTMLInputElement): void {
+    const edit = this.view.state.field(cellEdit, false);
+    if (!edit) return;
+    const text = escapedValue(field);
+    const beforePipe = this.view.state.doc.sliceString(edit.to, edit.to + 1) === '|';
+    if (edit.from === edit.to && beforePipe && text) {
+      // An empty cell with no space before its closing pipe: one space on each side of the text.
+      this.write(edit.from, edit.to, ` ${text} `, this.target(edit.from + 1, edit.from + 1 + text.length));
+      return;
+    }
+    this.write(edit.from, edit.to, beforePipe && endsWithEscape(text) ? `${text} ` : text, null);
+  }
+
+  /** Closes the field; the caret goes out of the table, so the table stays rendered. */
+  close(): void {
+    const { state } = this.view;
+    const node = tableAt(state, this.table);
+    this.view.dispatch({ selection: { anchor: node ? this.caretOutside(node) : state.selection.main.head }, effects: closeCellEdit.of(null) });
+  }
+
+  /** Start of the line after the table; when the table ends the document, end of the line above it (document start when there is none). */
+  private caretOutside(table: SyntaxNode): number {
+    const { doc } = this.view.state;
+    const last = doc.lineAt(table.to);
+    if (last.number < doc.lines) return doc.line(last.number + 1).from;
+    const first = doc.lineAt(table.from);
+    return first.number > 1 ? doc.line(first.number - 1).to : 0;
+  }
+
+  /** [from, to) without its leading and trailing whitespace. */
+  private content(from: number, to: number): { from: number; to: number } {
+    const text = this.view.state.doc.sliceString(from, to);
+    const start = text.length - text.trimStart().length;
+    const end = text.trimEnd().length;
+    return end > start ? { from: from + start, to: from + end } : { from, to: from };
+  }
+
+  private target(from: number, to: number): CellEditTarget {
+    return { table: this.table, row: this.row, column: this.column, from, to };
+  }
+
+  /** One change of the cell content; `range` = the new content range when it is not the mapped one. */
+  private write(from: number, to: number, insert: string, range: CellEditTarget | null): void {
+    this.view.dispatch({
+      changes: { from, to, insert },
+      userEvent: 'input.type',
+      annotations: cellEditInput.of(true),
+      effects: range ? openCellEdit.of(range) : [],
+    });
+  }
+}
+
+/** The field value with its pipes escaped; when escaping added backslashes, the field shows them and the caret stays after the typed text. */
+function escapedValue(field: HTMLInputElement): string {
+  const value = field.value;
+  const text = escapeCellPipes(value);
+  if (text !== value) {
+    const caret = escapeCellPipes(value.slice(0, field.selectionEnd ?? value.length)).length;
+    field.value = text;
+    field.setSelectionRange(caret, caret);
+  }
+  return text;
+}
+
+/** Text of the open cell editor's range. */
+function cellEditText(view: EditorView): string {
+  const edit = view.state.field(cellEdit, false);
+  return edit ? view.state.doc.sliceString(edit.from, edit.to) : '';
+}
+
+/** The cell editor's text field, with the text of its range; focused once it is in the page, caret at the end. */
+function cellField(view: EditorView, width: number): HTMLInputElement {
+  const field = document.createElement('input');
+  field.type = 'text';
+  field.className = CELL_EDITOR;
+  field.value = cellEditText(view);
+  if (width > 0) field.style.width = `${width}px`;
+  field.addEventListener('input', () => CellEditor.of(view)?.input(field));
+  field.addEventListener('keydown', (event) => onCellFieldKey(view, event));
+  field.addEventListener('blur', () => setTimeout(() => closeWhenFocusLeft(view), 0));
+  queueMicrotask(() => focusField(field));
+  return field;
+}
+
+function focusField(field: HTMLInputElement): void {
+  if (!field.isConnected) return;
+  field.focus({ preventScroll: true });
+  field.setSelectionRange(field.value.length, field.value.length);
+}
+
+/** A change from outside the field changed its range: the field shows the document, caret kept where it can be. */
+function resetCellField(view: EditorView, td: HTMLElement): void {
+  const field = td.querySelector<HTMLInputElement>(`.${CELL_EDITOR}`);
+  if (!field) return;
+  const text = cellEditText(view);
+  const caret = Math.min(field.selectionEnd ?? text.length, text.length);
+  field.value = text;
+  field.setSelectionRange(caret, caret);
+}
+
+/** Keys in the cell editor: Escape closes it; undo and redo go to the IDE; no other key reaches the editor's keymaps. */
+function onCellFieldKey(view: EditorView, event: KeyboardEvent): void {
+  event.stopPropagation();
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    CellEditor.of(view)?.close();
+    view.focus();
+    view.state.facet(endDoubleClickEdit)?.(view);
+    return;
+  }
+  const history = historyCommand(event);
+  if (!history) return;
+  event.preventDefault();
+  view.state.facet(pageCommand)?.({ name: history });
+}
+
+/** `undo` or `redo` for Mod-Z, Mod-Shift-Z and Mod-Y (the editor's undo keys); null for other keys. */
+function historyCommand(event: KeyboardEvent): 'undo' | 'redo' | null {
+  if (!(MAC ? event.metaKey : event.ctrlKey) || event.altKey) return null;
+  const key = event.key.toLowerCase();
+  if (key === 'y') return 'redo';
+  if (key === 'z') return event.shiftKey ? 'redo' : 'undo';
+  return null;
+}
+
+/** Focus left the editor (not only the window): the cell editor closes. */
+function closeWhenFocusLeft(view: EditorView): void {
+  if (document.hasFocus() && !view.dom.contains(document.activeElement)) CellEditor.of(view)?.close();
+}
+
+/** Opens the cell editor in the rendered table cell of a mouse event; false when there is none. */
+export function openCellAtEvent(view: EditorView, event: MouseEvent): boolean {
+  const hit = widgetCell(view, event.target);
+  return hit !== null && new CellEditor(view, hit.from, hit.row, hit.column).open();
+}
 
 interface TableHit {
   from: number;
@@ -1441,9 +1756,13 @@ export function posAtEvent(view: EditorView, event: MouseEvent): number | null {
   return widgetCell(view, event.target)?.pos ?? view.posAtCoords({ x: event.clientX, y: event.clientY });
 }
 
-/** A click on a rendered table: the caret goes to the cell source (the table then shows its source). */
+/**
+ * A click on a rendered table cell opens the cell editor in it. Read-only or waiting for a
+ * double-click: the caret goes to the cell source (the table then shows its source).
+ */
 function selectCell(view: EditorView, wrap: HTMLElement, target: Element): void {
   const hit = widgetCell(view, target);
+  if (hit && !view.state.readOnly && !view.state.facet(awaitingDoubleClick) && new CellEditor(view, hit.from, hit.row, hit.column).open()) return;
   view.dispatch({ selection: { anchor: hit ? hit.pos : view.posAtDOM(wrap) } });
   view.focus();
 }
@@ -1556,8 +1875,8 @@ class HeaderDrag {
 }
 
 /**
- * Clicks: check boxes toggle `[ ]`/`[x]`; table "+"/"×" buttons send `tableAction`; a click on a
- * table cell puts the caret at the cell's source (the table then shows its source); a press on a
+ * Clicks: check boxes toggle `[ ]`/`[x]`; table "+"/"×" buttons send `tableAction`; "Edit source"
+ * puts the caret at the table start; a click on a table cell opens the cell editor in it; a press on a
  * header cell of a writable table can also drag the column onto another header cell; a click
  * on a formula, a diagram or an HTML block puts the caret at its start.
  * Ctrl/Cmd-clicks are left to the page handler (link / gotoSource).
@@ -1573,6 +1892,10 @@ function clicks(command: (c: Command) => void): Extension {
         return true;
       }
       if (event.button !== 0 || event.ctrlKey || event.metaKey) return false;
+      const btn = target.closest<HTMLElement>(`.${TABLE_BUTTON}`);
+      const wrap = target.closest<HTMLElement>('.md-table-wrap');
+      // A press anywhere but on a table cell closes the cell editor (a cell press moves it).
+      if (!(wrap && !btn && target.closest('[data-row]'))) CellEditor.of(view)?.close();
       if (target.classList.contains('md-task')) {
         const pos = view.posAtDOM(target);
         const text = view.state.doc.sliceString(pos, pos + 3);
@@ -1581,13 +1904,16 @@ function clicks(command: (c: Command) => void): Extension {
         event.preventDefault();
         return true;
       }
-      const btn = target.closest<HTMLElement>(`.${TABLE_BUTTON}`);
-      const wrap = target.closest<HTMLElement>('.md-table-wrap');
       if (btn && wrap) {
         event.preventDefault();
         if (view.state.readOnly) return true;
         const from = view.posAtDOM(wrap);
         const kind = btn.dataset['kind'] as TableButtonKind;
+        if (kind === 'source') {
+          view.dispatch({ selection: { anchor: from } });
+          view.focus();
+          return true;
+        }
         command(
           tableActionFor(
             { kind, index: Number(btn.dataset['index']) },
@@ -1635,5 +1961,5 @@ const pathsPlugin = ViewPlugin.fromClass(
 );
 
 export function livePreview(command: (c: Command) => void): Extension {
-  return [inlinePlugin, tableField, windowPlugin, pathsPlugin, clicks(command)];
+  return [cellEdit, pageCommand.of(command), inlinePlugin, tableField, windowPlugin, pathsPlugin, clicks(command)];
 }
