@@ -290,3 +290,24 @@ test('path code: styled and clickable only after the IDE says the file exists, a
     { type: 'link', docId: 'd1', href: 'src/A.kt', kind: 'path' },
   ]);
 });
+
+test('commit code: styled and clickable only after the IDE says the commit exists, also in a table cell', async ({ page, guard }) => {
+  void guard;
+  const text = 'Text `a1b2c3d` and `ffeeddc`\n\n| Commit |\n|---|\n| `a1b2c3d` |\n\nEnd\n';
+  await openHarness(page, text);
+  await caret(page, text.length - 1);
+  await expect.poll(async () => (await sent(page, 'command')).map((m) => m['name'])).toContain('commitsExist');
+  await expect(page.locator('.md-commit')).toHaveCount(0);
+  await page.evaluate(() => window.markdone?.receive({ type: 'commits', docId: 'd1', exist: ['a1b2c3d'], missing: ['ffeeddc'] }));
+  // A missing commit keeps the plain code style.
+  await expect(page.locator('.md-commit')).toHaveCount(2);
+  await expect(page.locator('.md-commit').first()).toHaveText('a1b2c3d');
+  await expect(page.locator('.md-table .md-commit')).toHaveText('a1b2c3d');
+  await page.locator('.md-commit').first().click({ modifiers: ['ControlOrMeta'] });
+  await page.locator('.md-table .md-commit').click({ modifiers: ['ControlOrMeta'] });
+  await frames(page, 2);
+  expect(await sent(page, 'link')).toEqual([
+    { type: 'link', docId: 'd1', href: 'a1b2c3d', kind: 'commit' },
+    { type: 'link', docId: 'd1', href: 'a1b2c3d', kind: 'commit' },
+  ]);
+});

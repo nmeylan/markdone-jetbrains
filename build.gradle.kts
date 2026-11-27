@@ -29,6 +29,7 @@ dependencies {
         create(properties("platformType"), properties("platformVersion")) {
             useInstaller = !properties("platformVersion").endsWith("EAP-SNAPSHOT")
         }
+        bundledPlugin("Git4Idea")
         testFramework(TestFrameworkType.Platform)
     }
     testImplementation("junit:junit:4.13.2")

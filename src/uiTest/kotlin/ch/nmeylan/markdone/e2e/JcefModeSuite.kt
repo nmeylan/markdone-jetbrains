@@ -113,6 +113,26 @@ abstract class JcefModeSuite(private val mode: String, private val outOfProcess:
             "# Project\n\n<p align=\"center\">\n  <img src=\"img/logo.png\" alt=\"logo\" width=\"64\">\n</p>\n\n" +
                 "## Contents\n\n- [Install](#install)\n\n$filler\n\n## Install\n\n$filler\n",
         )
+        setupCommitRepository(project)
+    }
+
+    /**
+     * t28j: a Git repository in `commits/` (the only VCS mapping of the project) with one commit, and a
+     * Markdown file whose inline code holds that commit (7 characters) and a hash that is not a commit.
+     */
+    private fun setupCommitRepository(project: Path) {
+        val repository = project.resolve(COMMIT_REPOSITORY).createDirectories()
+        runGit(repository, "init", "--quiet")
+        repository.resolve("first.txt").writeText("first\n")
+        runGit(repository, "add", "first.txt")
+        runGit(repository, "-c", "user.name=e2e", "-c", "user.email=e2e@markdone.invalid", "-c", "commit.gpgsign=false",
+            "-c", "core.hooksPath=/dev/null", "commit", "--quiet", "-m", "First")
+        val hash = runGit(repository, "rev-parse", "HEAD").substring(0, 7)
+        project.resolve(COMMIT_FILE).writeText("# Commits\n\nCommit `$hash` and unknown `$UNKNOWN_HASH`.\n")
+        project.resolve(".idea/vcs.xml").writeText(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<project version=\"4\">\n  <component name=\"VcsDirectoryMappings\">\n" +
+                "    <mapping directory=\"\$PROJECT_DIR\$/$COMMIT_REPOSITORY\" vcs=\"Git\" />\n  </component>\n</project>\n",
+        )
     }
 
     private fun metric(key: String, value: Double) = Metrics.put(mode, key, value)
@@ -1761,6 +1781,39 @@ abstract class JcefModeSuite(private val mode: String, private val outOfProcess:
         assertEquals("Document unchanged", doc, s.documentText(file))
     }
 
+    /**
+     * t28j: inline code with a commit of the project repository is a commit link in Edit mode; an unknown hash is
+     * not. `commitsExistBatchMs` = median wall time of the plugin's lookup of 16 hashes in one repository, called
+     * through the Driver (the JMX round trip is included).
+     */
+    @Test
+    fun t28j_commitHashLinks() {
+        val s = session
+        val hash = runGit(s.project.resolve(COMMIT_REPOSITORY), "rev-parse", "HEAD").substring(0, 7)
+        val resolver = s.driver.utility(CommitResolver::class)
+        // The IDE finds the repository some time after the project open; the page asks only once per document.
+        E2e.waitFor("commit $hash known to the IDE", 60_000, 500) {
+            true.takeIf { hash in resolver.existing(s.ideProject, arrayListOf(hash)) }
+        }
+        val hashes = arrayListOf(hash)
+        for (index in 0 until 15) hashes.add(UNKNOWN_HASH.substring(0, 6) + index.toString(16))
+        val durations = ArrayList<Double>()
+        for (round in 0 until COMMIT_LOOKUPS) {
+            val start = System.nanoTime()
+            val existing = resolver.existing(s.ideProject, hashes)
+            durations.add((System.nanoTime() - start) / 1e6)
+            assertEquals("existing commits of the batch", setOf(hash), existing)
+        }
+        log("commit lookup of 16 hashes, ms: ${durations.joinToString { "%.1f".format(it) }}")
+        metric("commitsExistBatchMs", Metrics.median(durations))
+        s.ensureEdit(COMMIT_FILE)
+        val links = E2e.waitFor("one commit link", 10_000, 100) {
+            s.cdp.eval("Array.from(document.querySelectorAll('.cm-content .md-commit'), (e) => e.textContent)").jsonArray
+                .map { it.jsonPrimitive.content }.takeIf { it.isNotEmpty() }
+        }
+        assertEquals("commit links in the page", listOf(hash), links)
+    }
+
     /** Text and tab color (RGB, null for none) of the tabs of the current editor window. */
     private fun tabs(): List<Pair<String, Int?>> = session.driver.withContext(OnDispatcher.EDT) {
         val manager = session.driver.utility(FileEditorManagerExStatics::class).getInstanceEx(session.ideProject)
@@ -2188,6 +2241,20 @@ abstract class JcefModeSuite(private val mode: String, private val outOfProcess:
 
         /** t28i: a README with HTML. */
         private const val HTML_README = "html/README.md"
+
+        /** t28j: a Git repository with one commit, and a Markdown file in it. */
+        private const val COMMIT_REPOSITORY = "commits"
+        private const val COMMIT_FILE = "$COMMIT_REPOSITORY/commits.md"
+        private const val UNKNOWN_HASH = "0123abc"
+        private const val COMMIT_LOOKUPS = 10
+
+        /** Runs git in [directory]; returns its trimmed output. Fails on a non-zero exit code. */
+        private fun runGit(directory: Path, vararg arguments: String): String {
+            val process = ProcessBuilder(listOf("git") + arguments).directory(directory.toFile()).redirectErrorStream(true).start()
+            val output = process.inputStream.bufferedReader().readText().trim()
+            check(process.waitFor() == 0) { "git ${arguments.joinToString(" ")} failed: $output" }
+            return output
+        }
 
         // Sample counts.
         private const val WARM_OPENS = 20

@@ -13,6 +13,7 @@ import type { SyntaxNode } from '@lezer/common';
 
 import { findAnchor } from './anchors';
 import { setPathRequester } from './paths';
+import { setCommitRequester } from './commits';
 import { Controller, type FetchResult, RESTORE_FRAMES, type ViewPort, lookRestoring, movesView } from './controller';
 import { EditMode } from './edit-mode';
 import { markdownLanguage } from './language';
@@ -137,6 +138,13 @@ const pageEvents = EditorView.domEventHandlers({
     if (path) {
       event.preventDefault();
       controller.link(path, 'path');
+      return true;
+    }
+    // Commit hash in inline code (marked only when the commit exists), also in a rendered table cell.
+    const commit = event.target instanceof Element ? event.target.closest<HTMLElement>('.md-commit')?.dataset['commit'] : undefined;
+    if (commit) {
+      event.preventDefault();
+      controller.link(commit, 'commit');
       return true;
     }
     // A link in rendered HTML (an HTML block or an inline `<a href>`).
@@ -300,6 +308,7 @@ const controller = new Controller({
 });
 
 setPathRequester((docId, paths) => controller.command({ name: 'pathsExist', paths }, docId));
+setCommitRequester((docId, hashes) => controller.command({ name: 'commitsExist', hashes }, docId));
 
 export { controller };
 
