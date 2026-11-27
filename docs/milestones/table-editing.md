@@ -1,6 +1,6 @@
 # Table editing — milestone notes
 
-## New `tableAction` values and `target` field (protocol 2.10)
+## New `tableAction` values and `target` field (protocol 2.11)
 
 - Change: the page `tableAction` command accepts four new `action` values: `sortAscending`,
   `sortDescending`, `sortToggle` and `moveColumn`. It gets an optional `target` field (0-based
@@ -11,4 +11,4 @@
   strict parser (allowlist of actions, exact key set, `target` a non-negative integer).
 - The Edit-mode table context menu gets "Sort Ascending" and "Sort Descending". `sortToggle` and
   `moveColumn` have no menu entry.
-- Protocol version: 2.9 -> 2.10 (`protocol/PROTOCOL.md`).
+- Protocol version: 2.10 -> 2.11 (`protocol/PROTOCOL.md`).

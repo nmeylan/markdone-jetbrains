@@ -39,7 +39,7 @@ sealed interface PageMessage {
         val tableSelection: Boolean = false,
     ) : ForDoc
 
-    /** [target]: the new column index for `moveColumn` (protocol 2.10), else -1. */
+    /** [target]: the new column index for `moveColumn` (protocol 2.11), else -1. */
     data class TableAction(override val docId: String, val action: String, val cell: TableCell, val target: Int = -1) : ForDoc
 
     /** Ctrl/Cmd-click on text that is not a link: Source mode with the caret at [pos]. */
@@ -98,7 +98,7 @@ object PageMessages {
     val SIMPLE_COMMANDS = setOf("toggleMode", "find", "undo", "redo", "zoomIn", "zoomOut", "zoomReset")
 
     private val DOC_ID = Regex("[0-9a-f]{32}")
-    /** `tableAction` names (protocol 2.1; sort and `moveColumn`: 2.10). */
+    /** `tableAction` names (protocol 2.1; sort and `moveColumn`: 2.11). */
     val TABLE_ACTIONS = setOf(
         "insertRowAbove", "insertRowBelow", "insertColumnLeft", "insertColumnRight", "removeRow", "removeColumn",
         "alignLeft", "alignCenter", "alignRight", "alignNone", "reformat",

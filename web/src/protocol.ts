@@ -1,4 +1,4 @@
-// IDE <-> page messages, protocol version 2.10 (protocol/PROTOCOL.md).
+// IDE <-> page messages, protocol version 2.11 (protocol/PROTOCOL.md).
 import { MAX_PATTERN_LENGTH } from './drawio-ref';
 import { MAX_PATHS, MAX_PATH_LENGTH } from './paths';
 
