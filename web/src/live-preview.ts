@@ -1613,10 +1613,14 @@ const cellEdit = StateField.define<CellEdit | null>({
 
 /* ---------- Column widths set with the pointer: page memory only, the document does not change ---------- */
 
-/** Widths of the columns of the table at `table` (its start); `null` = the column is not resized. */
+/**
+ * Widths of the columns of the table at `table` (its start); `null` = the column is not resized.
+ * `pending`: a column move sent to the IDE, applied to the widths once the table shows it.
+ */
 interface TableWidths {
   table: number;
   widths: readonly (number | null)[];
+  pending: PendingColumnMove | null;
 }
 
 interface ColumnWidth {
@@ -1626,22 +1630,66 @@ interface ColumnWidth {
   width: number;
 }
 
-/** A column of the table at `table` moved to `target`: its width goes with it. */
-interface ColumnWidthMove {
-  table: number;
+/** A column move sent to the IDE: the header texts and the source length of the table when it was sent. */
+interface PendingColumnMove {
   column: number;
   target: number;
+  headers: readonly string[];
+  length: number;
+}
+
+/** A column of the table at `table` sent to the IDE to move. */
+interface ColumnWidthMove extends PendingColumnMove {
+  table: number;
 }
 
 const setColumnWidth = StateEffect.define<ColumnWidth>();
 const moveColumnWidth = StateEffect.define<ColumnWidthMove>();
 
-/** The entries whose table is still there after the changes of `tr`, at the new table start. */
+/** Source text of the header cells of `table`, without padding. */
+function headerTexts(state: EditorState, table: SyntaxNode): string[] {
+  const model = modelOf(state, table, state.doc.sliceString(table.from, table.to));
+  const texts: string[] = [];
+  for (const cell of model.rows[0]?.cells ?? []) texts.push(state.doc.sliceString(table.from + cell.pos, table.from + cell.end).trim());
+  return texts;
+}
+
+/** `items` with the item at `column` moved to `target`. */
+function movedItems<T>(items: readonly T[], column: number, target: number): T[] {
+  const next = items.slice();
+  const moved = next.splice(column, 1);
+  next.splice(target, 0, ...moved);
+  return next;
+}
+
+/** True when the header row of `table` is the one of `move` with its column moved. */
+function showsMove(state: EditorState, table: SyntaxNode, move: PendingColumnMove): boolean {
+  const headers = headerTexts(state, table);
+  const expected = movedItems(move.headers, move.column, move.target);
+  if (headers.length !== expected.length) return false;
+  for (let i = 0; i < headers.length; i++) if (headers[i] !== expected[i]) return false;
+  return true;
+}
+
+/**
+ * `entry` after the changes of `tr`, at the new table start; null when its table is gone. A change
+ * of a table with a pending move ends the move: the widths move only when the header row shows it.
+ */
+function mapTableWidths(entry: TableWidths, tr: Transaction): TableWidths | null {
+  const table = tableAt(tr.state, tr.changes.mapPos(entry.table, 1));
+  if (!table) return null;
+  const { pending } = entry;
+  if (!pending || !tr.changes.touchesRange(entry.table, entry.table + pending.length)) return { table: table.from, widths: entry.widths, pending };
+  const widths = showsMove(tr.state, table, pending) ? movedItems(entry.widths, pending.column, pending.target) : entry.widths;
+  return { table: table.from, widths, pending: null };
+}
+
+/** The entries whose table is still there after the changes of `tr`. */
 function mapColumnWidths(value: readonly TableWidths[], tr: Transaction): TableWidths[] {
   const next: TableWidths[] = [];
   for (const entry of value) {
-    const table = tableAt(tr.state, tr.changes.mapPos(entry.table, 1));
-    if (table) next.push({ table: table.from, widths: entry.widths });
+    const mapped = mapTableWidths(entry, tr);
+    if (mapped) next.push(mapped);
   }
   return next;
 }
@@ -1662,20 +1710,19 @@ function withEntry(value: readonly TableWidths[], index: number, entry: TableWid
 /** `value` with the width of one column set; widths kept for another column count are dropped. */
 function withColumnWidth(value: readonly TableWidths[], change: ColumnWidth): TableWidths[] {
   const index = indexOfTable(value, change.table);
-  const old = index < 0 ? null : (value[index] as TableWidths).widths;
-  const widths = old && old.length === change.columns ? old.slice() : new Array<number | null>(change.columns).fill(null);
+  const old = index < 0 ? null : (value[index] as TableWidths);
+  const kept = old !== null && old.widths.length === change.columns;
+  const widths = old && kept ? old.widths.slice() : new Array<number | null>(change.columns).fill(null);
   widths[change.column] = change.width;
-  return withEntry(value, index, { table: change.table, widths });
+  return withEntry(value, index, { table: change.table, widths, pending: old && kept ? old.pending : null });
 }
 
-/** `value` with the width of `move.column` moved to `move.target`. */
-function withMovedWidth(value: readonly TableWidths[], move: ColumnWidthMove): readonly TableWidths[] {
+/** `value` with `move` waiting for the IDE change of its table; it replaces an earlier one. */
+function withPendingMove(value: readonly TableWidths[], move: ColumnWidthMove): readonly TableWidths[] {
   const index = indexOfTable(value, move.table);
   if (index < 0) return value;
-  const widths = (value[index] as TableWidths).widths.slice();
-  const moved = widths.splice(move.column, 1);
-  widths.splice(move.target, 0, ...moved);
-  return withEntry(value, index, { table: move.table, widths });
+  const pending = { column: move.column, target: move.target, headers: move.headers, length: move.length };
+  return withEntry(value, index, { table: move.table, widths: (value[index] as TableWidths).widths, pending });
 }
 
 const columnWidths = StateField.define<readonly TableWidths[]>({
@@ -1684,7 +1731,7 @@ const columnWidths = StateField.define<readonly TableWidths[]>({
     let next = value.length > 0 && tr.docChanged ? mapColumnWidths(value, tr) : value;
     for (const e of tr.effects) {
       if (e.is(setColumnWidth)) next = withColumnWidth(next, e.value);
-      if (e.is(moveColumnWidth)) next = withMovedWidth(next, e.value);
+      if (e.is(moveColumnWidth)) next = withPendingMove(next, e.value);
     }
     return next;
   },
@@ -2049,7 +2096,11 @@ class HeaderDrag {
     const target = Number(drop.dataset['col']);
     if (target === this.column) return;
     const from = this.view.posAtDOM(this.wrap);
-    this.view.dispatch({ effects: moveColumnWidth.of({ table: from, column: this.column, target }) });
+    const table = tableAt(this.view.state, from);
+    if (table) {
+      const move = { table: from, column: this.column, target, headers: headerTexts(this.view.state, table), length: table.to - table.from };
+      this.view.dispatch({ effects: moveColumnWidth.of(move) });
+    }
     this.command(
       tableActionFor(
         { kind: 'moveColumn', index: target, column: this.column },

@@ -352,7 +352,7 @@ function columnWidths(page: Page, column: number): Promise<number[]> {
   return page.locator(`.md-table th[data-col="${column}"], .md-table td[data-col="${column}"]`).evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().width));
 }
 
-test('column resize: a drag on the header border sets the width in the page only; it stays across cell edits and follows a column move', async ({ page, guard }) => {
+test('column resize: a drag on the header border sets the width in the page only; it stays across cell edits and follows the column once the host moved it', async ({ page, guard }) => {
   void guard;
   await openHarness(page, TABLE_DOC);
   await caret(page, 0);
@@ -382,8 +382,12 @@ test('column resize: a drag on the header border sets the width in the page only
   await page.mouse.up();
   await frames(page, 2);
   expect((await sent(page, 'command')).map((c) => c['action'])).toEqual(['moveColumn']);
+  // A host change that does not move the column: the width stays on A, the first column.
+  await page.evaluate(() => window.__harness.external('d1', [{ from: 0, to: 0, insert: 'X' }]));
+  await expect(page.locator('.md-table th')).toHaveText(['A', 'B']);
+  expect(await columnWidths(page, 0)).toEqual(dragged);
   const moved = '| B | A |\n|--:|:--|\n| 2 | 1z |\n| `x\\|y` | 3 |';
-  await page.evaluate(([from, to, insert]) => window.__harness.external('d1', [{ from, to, insert }]), [T_FROM, T_TO + 1, moved] as const);
+  await page.evaluate(([from, to, insert]) => window.__harness.external('d1', [{ from, to, insert }]), [T_FROM + 1, T_TO + 2, moved] as const);
   await expect(page.locator('.md-table th')).toHaveText(['B', 'A']);
   for (const width of await columnWidths(page, 1)) expect(Math.abs(width - (start + 150))).toBeLessThanOrEqual(2);
   for (const width of await columnWidths(page, 0)) expect(width).toBeLessThan(start + 50);
