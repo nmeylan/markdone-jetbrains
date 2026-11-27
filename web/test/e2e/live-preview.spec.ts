@@ -174,18 +174,19 @@ test('table widget: rendered with alignment; hover buttons send tableAction; car
   await expect(btn('addRow', 1)).toBeHidden();
 });
 
+/** A point in the left part of a header cell: the sort button is at its right edge. */
+async function headerPoint(page: Page, text: string): Promise<{ x: number; y: number }> {
+  const box = await page.locator('.md-table th', { hasText: text }).boundingBox();
+  if (!box) throw new Error('no header');
+  return { x: box.x + 10, y: box.y + box.height / 2 };
+}
+
 test('table header drag: a drop on another header sends moveColumn; a press without movement is a click', async ({ page, guard }) => {
   void guard;
   await openHarness(page, TABLE_DOC);
   await caret(page, 0);
-  const center = async (text: string) => {
-    const box = await page.locator('.md-table th', { hasText: text }).boundingBox();
-    if (!box) throw new Error('no header');
-    // Left part of the cell: the sort button is at its right edge.
-    return { x: box.x + 10, y: box.y + box.height / 2 };
-  };
-  const a = await center('A');
-  const b = await center('B');
+  const a = await headerPoint(page, 'A');
+  const b = await headerPoint(page, 'B');
   await page.mouse.move(a.x, a.y);
   await page.mouse.down();
   await page.mouse.move(b.x, b.y, { steps: 5 });

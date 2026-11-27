@@ -1455,7 +1455,8 @@ const DROP_CLASS = 'md-table-drop';
 /**
  * A press on a header cell of a rendered table. A release without movement is a cell click; a
  * drag marks the header cell under the pointer and a drop on another header cell sends
- * `moveColumn`. Escape cancels. The document does not change during the drag.
+ * `moveColumn`. Escape, a lost pointer or a window blur cancels. The document does not change
+ * during the drag.
  */
 class HeaderDrag {
   private readonly column: number;
@@ -1480,9 +1481,16 @@ class HeaderDrag {
     document.addEventListener('pointermove', this.move);
     document.addEventListener('pointerup', this.release);
     document.addEventListener('keydown', this.key, true);
+    document.addEventListener('pointercancel', this.cancel);
+    window.addEventListener('blur', this.cancel);
   }
 
   private readonly move = (event: PointerEvent): void => {
+    // Released outside the page (no `pointerup` came): the drag ends without a drop.
+    if (event.buttons === 0) {
+      this.stop();
+      return;
+    }
     if (!this.dragging) {
       if (Math.hypot(event.clientX - this.startX, event.clientY - this.startY) <= DRAG_THRESHOLD) return;
       this.dragging = true;
@@ -1511,6 +1519,11 @@ class HeaderDrag {
     );
   };
 
+  /** Pointer lost (cancelled, window left): the drag ends without a drop. */
+  private readonly cancel = (): void => {
+    this.stop();
+  };
+
   private readonly key = (event: KeyboardEvent): void => {
     if (event.key !== 'Escape') return;
     event.preventDefault();
@@ -1537,6 +1550,8 @@ class HeaderDrag {
     document.removeEventListener('pointermove', this.move);
     document.removeEventListener('pointerup', this.release);
     document.removeEventListener('keydown', this.key, true);
+    document.removeEventListener('pointercancel', this.cancel);
+    window.removeEventListener('blur', this.cancel);
   }
 }
 
