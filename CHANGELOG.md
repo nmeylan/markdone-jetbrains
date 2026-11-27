@@ -8,6 +8,8 @@
 - Better light theme: GitHub colors and a distinct color for each heading level.
 - Tokyo themes: level 6 headings now use their own theme color.
 - Ctrl/Cmd-click on a commit hash in inline code lets you open it in the Git log or show its diff.
+- Table cells are at least 100px wide, so short columns stay readable.
+- Wide tables, math blocks and HTML blocks scroll inside their own box instead of scrolling the whole editor.
 
 ## 1.0.3 - 2026-11-22
 
