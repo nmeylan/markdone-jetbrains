@@ -297,6 +297,32 @@ test('cell editor: Escape closes it with the caret out of the table; "Edit sourc
   expect(await page.evaluate(() => window.__harness.selection())).toEqual([[last.indexOf('| A'), last.indexOf('| A')]]);
 });
 
+test('cell editor: Tab, Shift+Tab, Enter and arrows move it between cells; Tab on the last cell closes it', async ({ page, guard }) => {
+  void guard;
+  await openHarness(page, TABLE_DOC);
+  await caret(page, 0);
+  const a = await headerPoint(page, 'A');
+  await page.mouse.click(a.x, a.y);
+  const field = page.locator('.md-table-cell-editor');
+  await expect(field).toHaveValue('A');
+  const steps: [string, string][] = [['Tab', 'B'], ['Tab', '1'], ['Enter', '3'], ['ArrowUp', '1'], ['Shift+Tab', 'B']];
+  for (const [key, value] of steps) {
+    await page.keyboard.press(key);
+    await expect(field).toHaveValue(value);
+    await expect(field).toBeFocused();
+  }
+  await expect(field).toHaveCount(1);
+  // Down twice to the last cell, then Tab: the field closes, the table stays rendered.
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(field).toHaveValue('`x\\|y`');
+  await page.keyboard.press('Tab');
+  await expect(field).toHaveCount(0);
+  await expect(page.locator('.md-table')).toHaveCount(1);
+  expect(await page.evaluate(() => window.__harness.selection())).toEqual([[T_TO + 1, T_TO + 1]]);
+  expect(await page.evaluate(() => window.markdone?.__debug.docChanges('d1'))).toBe(0);
+});
+
 test('table in a list item or a quote: the items and quote lines after the table are decorated', async ({ page, guard }) => {
   void guard;
   const table = '| Item | Reference |\n|---|---|\n| one | `lib/a.rs:1-10` |\n| two | `lib/b.rs:2-20` |';

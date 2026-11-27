@@ -1592,6 +1592,16 @@ class CellEditor {
     this.write(edit.from, edit.to, beforePipe && endsWithEscape(text) ? `${text} ` : text, null);
   }
 
+  /** Opens the field in the cell that `key` moves to; closes it when the key moves out of the table. */
+  move(key: CellMoveKey): void {
+    const { state } = this.view;
+    const node = tableAt(state, this.table);
+    const model = node ? modelOf(state, node, state.doc.sliceString(node.from, node.to)) : null;
+    const cell = model ? movedCell(model, this.row, this.column, key) : null;
+    if (cell && new CellEditor(this.view, this.table, cell.row, cell.column).open()) return;
+    closeFromField(this.view);
+  }
+
   /** Closes the field; the caret goes out of the table, so the table stays rendered. */
   close(): void {
     const { state } = this.view;
@@ -1679,14 +1689,63 @@ function resetCellField(view: EditorView, td: HTMLElement): void {
   field.setSelectionRange(caret, caret);
 }
 
-/** Keys in the cell editor: Escape closes it; undo and redo go to the IDE; no other key reaches the editor's keymaps. */
+/** Keys that move the cell editor to another cell. */
+type CellMoveKey = 'next' | 'previous' | 'below' | 'above';
+
+interface CellPosition {
+  row: number;
+  column: number;
+}
+
+/** The cell that `key` moves to from (row, column): Tab order goes row by row; null past the table. */
+function movedCell(model: TableModel, row: number, column: number, key: CellMoveKey): CellPosition | null {
+  let next: CellPosition;
+  switch (key) {
+    case 'next':
+      next = column + 1 < model.columns ? { row, column: column + 1 } : { row: row + 1, column: 0 };
+      break;
+    case 'previous':
+      next = column > 0 ? { row, column: column - 1 } : { row: row - 1, column: model.columns - 1 };
+      break;
+    case 'below':
+      next = { row: row + 1, column };
+      break;
+    case 'above':
+      next = { row: row - 1, column };
+      break;
+  }
+  return next.row >= 0 && next.row < model.rows.length ? next : null;
+}
+
+/** The move of a key in the cell editor, or null: Tab, Shift+Tab, Enter, Down and Up without other modifiers. */
+function cellMoveKey(event: KeyboardEvent): CellMoveKey | null {
+  if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return null;
+  if (event.key === 'Tab') return event.shiftKey ? 'previous' : 'next';
+  if (event.shiftKey) return null;
+  if (event.key === 'Enter' || event.key === 'ArrowDown') return 'below';
+  if (event.key === 'ArrowUp') return 'above';
+  return null;
+}
+
+/** Closes the cell editor from a key in its field; the editor gets the focus back. */
+function closeFromField(view: EditorView): void {
+  CellEditor.of(view)?.close();
+  view.focus();
+  view.state.facet(endDoubleClickEdit)?.(view);
+}
+
+/** Keys in the cell editor: Escape closes it; Tab, Enter and arrows move it; undo and redo go to the IDE; no other key reaches the editor's keymaps. */
 function onCellFieldKey(view: EditorView, event: KeyboardEvent): void {
   event.stopPropagation();
   if (event.key === 'Escape') {
     event.preventDefault();
-    CellEditor.of(view)?.close();
-    view.focus();
-    view.state.facet(endDoubleClickEdit)?.(view);
+    closeFromField(view);
+    return;
+  }
+  const move = cellMoveKey(event);
+  if (move) {
+    event.preventDefault();
+    CellEditor.of(view)?.move(move);
     return;
   }
   const history = historyCommand(event);
