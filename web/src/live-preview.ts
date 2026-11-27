@@ -306,6 +306,35 @@ function buttonClass(kind: TableButtonKind): string {
   return kind.startsWith('add') ? 'add' : 'remove';
 }
 
+/** Class of a resize handle on the right border of a header cell (data-col). */
+const RESIZE_HANDLE = 'md-table-resize';
+
+/** Width of a resized column on one cell; `null` = the stylesheet width. Inline styles win over the cell minimum width. */
+function applyCellWidth(cell: HTMLElement, width: number | null): void {
+  const value = width === null ? '' : `${width}px`;
+  cell.style.width = value;
+  cell.style.minWidth = value;
+  cell.style.maxWidth = value;
+  cell.classList.toggle('md-table-resized', width !== null);
+}
+
+/** Width of every cell of `column`. */
+function applyColumnWidth(table: HTMLTableElement, column: number, width: number | null): void {
+  for (const row of table.rows) {
+    const cell = row.cells[column];
+    if (cell) applyCellWidth(cell, width);
+  }
+}
+
+/** The resize handle of header cell `column`: a drag on it resizes the column. */
+function resizeHandle(view: EditorView, column: number): HTMLElement {
+  const handle = document.createElement('span');
+  handle.className = RESIZE_HANDLE;
+  handle.dataset['col'] = String(column);
+  handle.addEventListener('pointerdown', (event) => startColumnResize(view, handle, event));
+  return handle;
+}
+
 /** The cell of a table widget that holds the cell editor, and the `cellEdit` version its value was read at. */
 interface EditingCell {
   row: number;
@@ -372,11 +401,13 @@ class TableWidget extends WidgetType {
     readonly model: TableModel,
     readonly html: boolean,
     readonly editing: EditingCell | null,
+    /** Width of each column in px (`null` = not resized), or null when no column is resized. */
+    readonly widths: readonly (number | null)[] | null,
   ) {
     super();
   }
   override eq(other: TableWidget): boolean {
-    return other.source === this.source && other.html === this.html && sameEditing(other.editing, this.editing);
+    return other.source === this.source && other.html === this.html && sameEditing(other.editing, this.editing) && other.widths === this.widths;
   }
   override get estimatedHeight(): number {
     // Default theme: ~31.4 px per row + the wrapper padding.
@@ -418,6 +449,8 @@ class TableWidget extends WidgetType {
         td.dataset['pos'] = String(cell.pos);
         const align = model.aligns[c];
         if (align) td.style.textAlign = align;
+        const width = this.widths?.[c] ?? null;
+        if (width !== null) applyCellWidth(td, width);
         if (editingAt(this.editing, r, c)) td.appendChild(cellField(view, 0));
         else fillCell(td, cell, docId);
         if (r === 0) {
@@ -425,6 +458,7 @@ class TableWidget extends WidgetType {
           if (c === columns - 1) td.appendChild(button('addColumn', columns, 'Insert column', 'col-after'));
           if (columns > 1) td.appendChild(button('removeColumn', c, 'Remove column', 'col-remove'));
           td.appendChild(button('sort', c, 'Sort by column', 'col-sort'));
+          td.appendChild(resizeHandle(view, c));
         }
         if (c === 0) {
           if (r > 0) td.appendChild(button('addRow', r, 'Insert row', 'row-before'));
@@ -461,7 +495,15 @@ class TableWidget extends WidgetType {
         this.updateCell(view, td, r, c, cells[c] as CellModel, from, oldCells[c] as CellModel);
       }
     }
+    if (from.widths !== this.widths) this.updateWidths(table, from);
     return true;
+  }
+  /** The columns whose width changed get their new width. */
+  private updateWidths(table: HTMLTableElement, from: TableWidget): void {
+    for (let c = 0; c < this.model.columns; c++) {
+      const width = this.widths?.[c] ?? null;
+      if (width !== (from.widths?.[c] ?? null)) applyColumnWidth(table, c, width);
+    }
   }
   /** One cell in `updateDOM`: its position, then the cell editor, or the rendered text when its source changed. */
   private updateCell(view: EditorView, td: HTMLElement, row: number, column: number, cell: CellModel, from: TableWidget, oldCell: CellModel): void {
@@ -484,6 +526,8 @@ class TableWidget extends WidgetType {
   override ignoreEvent(event: Event): boolean {
     // The cell editor's field handles its own events.
     if (event.target instanceof Element && event.target.closest(`.${CELL_EDITOR}`)) return true;
+    // A resize handle handles its own pointer events.
+    if (event.target instanceof Element && event.target.closest(`.${RESIZE_HANDLE}`)) return true;
     // A selection in the rendered table: the browser copies what the user sees (HTML and tab-separated text).
     if (event.type === 'copy') return hasTableSelection();
     if (event.type !== 'mousedown' || (event as MouseEvent).button !== 0 || !(event.target instanceof HTMLElement)) return false;
@@ -1317,7 +1361,8 @@ function tableWidget(state: EditorState, table: SyntaxNode): Decoration {
   const source = state.doc.sliceString(table.from, table.to);
   const edit = state.field(cellEdit, false);
   const editing = edit && edit.table === table.from ? { row: edit.row, column: edit.column, version: edit.version } : null;
-  return Decoration.replace({ widget: new TableWidget(source, modelOf(state, table, source), features.html, editing), block: true });
+  const model = modelOf(state, table, source);
+  return Decoration.replace({ widget: new TableWidget(source, model, features.html, editing, widthsOf(state, table.from, model.columns)), block: true });
 }
 
 /** Longest paragraph that can be a draw.io reference. */
@@ -1444,19 +1489,19 @@ export const tableField = StateField.define<TableState>({
   update(value, tr) {
     let win = value.win;
     let changed = false;
-    let cellEditChanged = false;
+    let widgetsChanged = false;
     for (const e of tr.effects) {
       if (e.is(setWindow)) {
         win = e.value;
         changed = true;
       }
       if (e.is(refresh)) changed = true;
-      if (e.is(openCellEdit) || e.is(closeCellEdit)) cellEditChanged = true;
+      if (e.is(openCellEdit) || e.is(closeCellEdit) || e.is(setColumnWidth)) widgetsChanged = true;
     }
     if (!changed && tr.docChanged) {
       win = { from: tr.changes.mapPos(win.from, -1), to: tr.changes.mapPos(win.to, 1) };
     }
-    if (changed || cellEditChanged || tr.docChanged || tr.selection || syntaxTree(tr.startState) !== syntaxTree(tr.state)) {
+    if (changed || widgetsChanged || tr.docChanged || tr.selection || syntaxTree(tr.startState) !== syntaxTree(tr.state)) {
       return { win, decos: buildTables(tr.state, windowsFor(tr.state, win)), gen: generation };
     }
     return value;
@@ -1565,6 +1610,94 @@ const cellEdit = StateField.define<CellEdit | null>({
     return next;
   },
 });
+
+/* ---------- Column widths set with the pointer: page memory only, the document does not change ---------- */
+
+/** Widths of the columns of the table at `table` (its start); `null` = the column is not resized. */
+interface TableWidths {
+  table: number;
+  widths: readonly (number | null)[];
+}
+
+interface ColumnWidth {
+  table: number;
+  columns: number;
+  column: number;
+  width: number;
+}
+
+/** A column of the table at `table` moved to `target`: its width goes with it. */
+interface ColumnWidthMove {
+  table: number;
+  column: number;
+  target: number;
+}
+
+const setColumnWidth = StateEffect.define<ColumnWidth>();
+const moveColumnWidth = StateEffect.define<ColumnWidthMove>();
+
+/** The entries whose table is still there after the changes of `tr`, at the new table start. */
+function mapColumnWidths(value: readonly TableWidths[], tr: Transaction): TableWidths[] {
+  const next: TableWidths[] = [];
+  for (const entry of value) {
+    const table = tableAt(tr.state, tr.changes.mapPos(entry.table, 1));
+    if (table) next.push({ table: table.from, widths: entry.widths });
+  }
+  return next;
+}
+
+function indexOfTable(value: readonly TableWidths[], table: number): number {
+  for (let i = 0; i < value.length; i++) if ((value[i] as TableWidths).table === table) return i;
+  return -1;
+}
+
+/** `value` with the entry of `table` replaced by `entry`, or with `entry` added. */
+function withEntry(value: readonly TableWidths[], index: number, entry: TableWidths): TableWidths[] {
+  const next = value.slice();
+  if (index < 0) next.push(entry);
+  else next[index] = entry;
+  return next;
+}
+
+/** `value` with the width of one column set; widths kept for another column count are dropped. */
+function withColumnWidth(value: readonly TableWidths[], change: ColumnWidth): TableWidths[] {
+  const index = indexOfTable(value, change.table);
+  const old = index < 0 ? null : (value[index] as TableWidths).widths;
+  const widths = old && old.length === change.columns ? old.slice() : new Array<number | null>(change.columns).fill(null);
+  widths[change.column] = change.width;
+  return withEntry(value, index, { table: change.table, widths });
+}
+
+/** `value` with the width of `move.column` moved to `move.target`. */
+function withMovedWidth(value: readonly TableWidths[], move: ColumnWidthMove): readonly TableWidths[] {
+  const index = indexOfTable(value, move.table);
+  if (index < 0) return value;
+  const widths = (value[index] as TableWidths).widths.slice();
+  const moved = widths.splice(move.column, 1);
+  widths.splice(move.target, 0, ...moved);
+  return withEntry(value, index, { table: move.table, widths });
+}
+
+const columnWidths = StateField.define<readonly TableWidths[]>({
+  create: () => [],
+  update(value, tr) {
+    let next = value.length > 0 && tr.docChanged ? mapColumnWidths(value, tr) : value;
+    for (const e of tr.effects) {
+      if (e.is(setColumnWidth)) next = withColumnWidth(next, e.value);
+      if (e.is(moveColumnWidth)) next = withMovedWidth(next, e.value);
+    }
+    return next;
+  },
+});
+
+/** Column widths of the table at `table`; null when none is resized or the column count changed since. */
+function widthsOf(state: EditorState, table: number, columns: number): readonly (number | null)[] | null {
+  const value = state.field(columnWidths, false);
+  const index = value ? indexOfTable(value, table) : -1;
+  if (!value || index < 0) return null;
+  const widths = (value[index] as TableWidths).widths;
+  return widths.length === columns ? widths : null;
+}
 
 /** The page's command sender (`livePreview` argument), for keys handled inside a widget. */
 const pageCommand = Facet.define<(c: Command) => void, ((c: Command) => void) | null>({ combine: (values) => values[0] ?? null });
@@ -1916,6 +2049,7 @@ class HeaderDrag {
     const target = Number(drop.dataset['col']);
     if (target === this.column) return;
     const from = this.view.posAtDOM(this.wrap);
+    this.view.dispatch({ effects: moveColumnWidth.of({ table: from, column: this.column, target }) });
     this.command(
       tableActionFor(
         { kind: 'moveColumn', index: target, column: this.column },
@@ -1959,6 +2093,76 @@ class HeaderDrag {
     document.removeEventListener('keydown', this.key, true);
     document.removeEventListener('pointercancel', this.cancel);
     window.removeEventListener('blur', this.cancel);
+  }
+}
+
+/** Smallest width (px) of a column resized with the pointer. */
+const MIN_COLUMN_WIDTH = 24;
+
+/** A press on a resize handle of a writable table starts a column resize; read-only or waiting for a double-click: nothing. */
+function startColumnResize(view: EditorView, handle: HTMLElement, event: PointerEvent): void {
+  if (event.button !== 0 || view.state.readOnly || view.state.facet(awaitingDoubleClick)) return;
+  const header = handle.closest<HTMLElement>('th');
+  const table = handle.closest<HTMLTableElement>('table');
+  const wrap = handle.closest<HTMLElement>('.md-table-wrap');
+  if (!header || !table || !wrap) return;
+  event.preventDefault();
+  new ColumnResize(view, handle, header, table, wrap, event).start();
+}
+
+/**
+ * A drag on the resize handle of a header cell: the column cells get the width live (no
+ * transaction); the release stores it in `columnWidths`. A cancelled pointer restores the width.
+ */
+class ColumnResize {
+  private readonly column: number;
+  private readonly startX: number;
+  private readonly startWidth: number;
+  private readonly previous: number | null;
+  private width: number | null = null;
+
+  constructor(
+    private readonly view: EditorView,
+    private readonly handle: HTMLElement,
+    header: HTMLElement,
+    private readonly table: HTMLTableElement,
+    private readonly wrap: HTMLElement,
+    private readonly event: PointerEvent,
+  ) {
+    this.column = Number(handle.dataset['col']);
+    this.startX = event.clientX;
+    this.startWidth = header.getBoundingClientRect().width;
+    this.previous = header.classList.contains('md-table-resized') ? parseFloat(header.style.width) : null;
+  }
+
+  start(): void {
+    this.handle.setPointerCapture(this.event.pointerId);
+    this.handle.addEventListener('pointermove', this.move);
+    this.handle.addEventListener('pointerup', this.release);
+    this.handle.addEventListener('pointercancel', this.cancel);
+  }
+
+  private readonly move = (event: PointerEvent): void => {
+    this.width = Math.max(MIN_COLUMN_WIDTH, Math.round(this.startWidth + event.clientX - this.startX));
+    applyColumnWidth(this.table, this.column, this.width);
+  };
+
+  private readonly release = (): void => {
+    this.stop();
+    if (this.width === null || !this.wrap.isConnected) return;
+    const effect = setColumnWidth.of({ table: this.view.posAtDOM(this.wrap), columns: Number(this.wrap.dataset['columns']), column: this.column, width: this.width });
+    this.view.dispatch({ effects: effect });
+  };
+
+  private readonly cancel = (): void => {
+    this.stop();
+    applyColumnWidth(this.table, this.column, this.previous);
+  };
+
+  private stop(): void {
+    this.handle.removeEventListener('pointermove', this.move);
+    this.handle.removeEventListener('pointerup', this.release);
+    this.handle.removeEventListener('pointercancel', this.cancel);
   }
 }
 
@@ -2080,5 +2284,5 @@ const codeLinksPlugin = ViewPlugin.fromClass(
 );
 
 export function livePreview(command: (c: Command) => void): Extension {
-  return [cellEdit, pageCommand.of(command), cellEditCloser, inlinePlugin, tableField, windowPlugin, codeLinksPlugin, clicks(command)];
+  return [cellEdit, columnWidths, pageCommand.of(command), cellEditCloser, inlinePlugin, tableField, windowPlugin, codeLinksPlugin, clicks(command)];
 }

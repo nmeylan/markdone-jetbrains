@@ -13,6 +13,7 @@
 - Edit mode: move a table column by dragging its header cell onto another header cell.
 - Edit mode: click a table cell to edit its text in place; the table stays rendered. An "Edit source" button shows the table's Markdown.
 - Edit mode: in a table cell, Tab, Shift+Tab, Enter and the arrow keys move to the next, previous, lower or upper cell.
+- Edit mode: drag the right border of a table header cell to resize the column; the width is kept until the document is reloaded.
 - Table cells are at least 100px wide, so short columns stay readable.
 - Wide tables, math blocks and HTML blocks scroll inside their own box instead of scrolling the whole editor.
 

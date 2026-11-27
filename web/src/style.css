@@ -459,6 +459,24 @@
     outline: 2px solid var(--md-control-bg);
     outline-offset: -2px;
   }
+  /* Resize handle on the right border of a header cell, right of the sort button. */
+  .md-table-resize {
+    position: absolute;
+    z-index: 3;
+    top: 0;
+    right: -3px;
+    bottom: 0;
+    width: 6px;
+    cursor: col-resize;
+    touch-action: none;
+  }
+  .md-table-resize:hover {
+    background: var(--md-control-bg);
+  }
+  /* Column resized with the pointer: its text wraps anywhere, so the column can be narrower than the text. */
+  .md-table-resized {
+    overflow-wrap: anywhere;
+  }
   /* Text field of the cell editor: in place of the cell text, same font and alignment. */
   .md-table-cell-editor {
     box-sizing: border-box;
@@ -806,7 +824,8 @@
     top: 24px;
   }
   /* Read-only document: no table controls. */
-  .cm-content[contenteditable='false'] .md-table-btn {
+  .cm-content[contenteditable='false'] .md-table-btn,
+  .cm-content[contenteditable='false'] .md-table-resize {
     display: none;
   }
 }

@@ -335,6 +335,76 @@ test('table widget: a cell with one character is at least 100px wide', async ({ 
   }
 });
 
+/** Drags the resize handle of header cell `column` by `dx` px. */
+async function dragResize(page: Page, column: number, dx: number): Promise<void> {
+  const box = await page.locator(`.md-table-resize[data-col="${column}"]`).boundingBox();
+  if (!box) throw new Error('no resize handle');
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y, { steps: 5 });
+  await page.mouse.up();
+}
+
+/** Widths of the cells of `column`, header first. */
+function columnWidths(page: Page, column: number): Promise<number[]> {
+  return page.locator(`.md-table th[data-col="${column}"], .md-table td[data-col="${column}"]`).evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().width));
+}
+
+test('column resize: a drag on the header border sets the width in the page only; it stays across cell edits and follows a column move', async ({ page, guard }) => {
+  void guard;
+  await openHarness(page, TABLE_DOC);
+  await caret(page, 0);
+  const [start = 0] = await columnWidths(page, 0);
+  await dragResize(page, 0, 150);
+  await frames(page, 2);
+  const dragged = await columnWidths(page, 0);
+  expect(dragged).toHaveLength(3);
+  for (const width of dragged) expect(Math.abs(width - (start + 150))).toBeLessThanOrEqual(2);
+  await expect(page.locator('.md-table-cell-editor')).toHaveCount(0);
+  await expect(page.locator('.md-table-drop')).toHaveCount(0);
+  expect(await sent(page, 'command')).toEqual([]);
+  expect(await page.evaluate(() => window.markdone?.__debug.docChanges('d1'))).toBe(0);
+  // Typing in a cell of the column updates the widget: the width stays.
+  await page.locator('.md-table td', { hasText: '1' }).click();
+  await expect(page.locator('.md-table-cell-editor')).toBeFocused();
+  await page.keyboard.type('z');
+  expect(await lineOf(page, '| 1')).toBe('| 1z | 2 |');
+  expect(await columnWidths(page, 0)).toEqual(dragged);
+  await page.keyboard.press('Escape');
+  // A moves onto B; the host sends the moved table: the width is on A, now the second column.
+  const a = await headerPoint(page, 'A');
+  const b = await headerPoint(page, 'B');
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 5 });
+  await page.mouse.up();
+  await frames(page, 2);
+  expect((await sent(page, 'command')).map((c) => c['action'])).toEqual(['moveColumn']);
+  const moved = '| B | A |\n|--:|:--|\n| 2 | 1z |\n| `x\\|y` | 3 |';
+  await page.evaluate(([from, to, insert]) => window.__harness.external('d1', [{ from, to, insert }]), [T_FROM, T_TO + 1, moved] as const);
+  await expect(page.locator('.md-table th')).toHaveText(['B', 'A']);
+  for (const width of await columnWidths(page, 1)) expect(Math.abs(width - (start + 150))).toBeLessThanOrEqual(2);
+  for (const width of await columnWidths(page, 0)) expect(width).toBeLessThan(start + 50);
+});
+
+test('column resize: a column can be narrower than the cell minimum width; a reload restores the default width', async ({ page, guard }) => {
+  void guard;
+  await openHarness(page, 'Intro\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\nEnd\n');
+  await caret(page, 0);
+  await dragResize(page, 0, -50);
+  await frames(page, 2);
+  const narrow = await columnWidths(page, 0);
+  expect(narrow).toHaveLength(2);
+  for (const width of narrow) expect(width).toBeLessThan(100);
+  const before = (await sent(page, 'opened')).length;
+  await page.evaluate(() => window.__harness.send({ type: 'reload', docId: 'd1' }));
+  await page.waitForFunction((n) => window.__harness.log().filter((e) => e.msg.type === 'opened').length > n, before);
+  await expect(page.locator('.md-table-resized')).toHaveCount(0);
+  for (const width of await columnWidths(page, 0)) expect(width).toBeGreaterThanOrEqual(100);
+});
+
 test('table widget: a wide table scrolls inside its wrap, the content keeps the editor width', async ({ page, guard }) => {
   void guard;
   await page.setViewportSize({ width: 700, height: 600 });
