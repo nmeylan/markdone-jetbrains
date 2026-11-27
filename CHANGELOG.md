@@ -9,6 +9,7 @@
 - Tokyo themes: level 6 headings now use their own theme color.
 - Edit mode: sort table rows by a column from the table context menu.
 - Edit mode: a sort button on each table header cell sorts the rows by that column.
+- Edit mode: move a table column by dragging its header cell onto another header cell.
 
 ## 1.0.3 - 2026-11-22
 

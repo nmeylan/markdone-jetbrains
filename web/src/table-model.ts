@@ -203,10 +203,13 @@ export function cellAt(model: TableModel, rel: number): { row: number; column: n
   return { row, column };
 }
 
-/** Hover buttons of the table widget. `index` = boundary (add) or row/column (remove, sort). */
-export type TableButton = { kind: TableButtonKind; index: number };
+/**
+ * Hover buttons of the table widget and the header drag. `index` = boundary (add), row/column
+ * (remove, sort) or drop column (moveColumn); `column` = dragged column (moveColumn).
+ */
+export type TableButton = { kind: TableButtonKind; index: number; column?: number };
 
-export type TableButtonKind = 'addRow' | 'addColumn' | 'removeRow' | 'removeColumn' | 'sort';
+export type TableButtonKind = 'addRow' | 'addColumn' | 'removeRow' | 'removeColumn' | 'sort' | 'moveColumn';
 
 /**
  * The `tableAction` command of a hover button. Boundaries: row boundary `i` is above row `i`
@@ -248,6 +251,8 @@ export function tableActionFor(button: TableButton, table: { from: number; to: n
       action = 'sortToggle';
       column = button.index;
       break;
+    case 'moveColumn':
+      return { name: 'tableAction', action: 'moveColumn', from: table.from, to: table.to, row: 0, column: button.column ?? 0, target: button.index };
   }
   return { name: 'tableAction', action, from: table.from, to: table.to, row, column };
 }

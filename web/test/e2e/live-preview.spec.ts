@@ -174,6 +174,38 @@ test('table widget: rendered with alignment; hover buttons send tableAction; car
   await expect(btn('addRow', 1)).toBeHidden();
 });
 
+test('table header drag: a drop on another header sends moveColumn; a press without movement is a click', async ({ page, guard }) => {
+  void guard;
+  await openHarness(page, TABLE_DOC);
+  await caret(page, 0);
+  const center = async (text: string) => {
+    const box = await page.locator('.md-table th', { hasText: text }).boundingBox();
+    if (!box) throw new Error('no header');
+    // Left part of the cell: the sort button is at its right edge.
+    return { x: box.x + 10, y: box.y + box.height / 2 };
+  };
+  const a = await center('A');
+  const b = await center('B');
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 5 });
+  await expect(page.locator('.md-table th.md-table-drop')).toHaveText('B');
+  await page.mouse.up();
+  await frames(page, 2);
+  await expect(page.locator('.md-table-drop')).toHaveCount(0);
+  expect(await sent(page, 'command')).toEqual([
+    { type: 'command', docId: 'd1', name: 'tableAction', action: 'moveColumn', from: T_FROM, to: T_TO, row: 0, column: 0, target: 1 },
+  ]);
+  expect(await page.evaluate(() => window.__harness.selection())).toEqual([[0, 0]]);
+  expect(await page.evaluate(() => window.markdone?.__debug.docChanges('d1'))).toBe(0);
+  // Press and release without movement: caret at the header cell source.
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.up();
+  expect(await page.evaluate(() => window.__harness.selection())).toEqual([[TABLE_DOC.indexOf('A |'), TABLE_DOC.indexOf('A |')]]);
+  await expect(page.locator('.md-table')).toHaveCount(0);
+});
+
 test('table in a list item or a quote: the items and quote lines after the table are decorated', async ({ page, guard }) => {
   void guard;
   const table = '| Item | Reference |\n|---|---|\n| one | `lib/a.rs:1-10` |\n| two | `lib/b.rs:2-20` |';

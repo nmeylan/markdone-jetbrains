@@ -1441,9 +1441,109 @@ export function posAtEvent(view: EditorView, event: MouseEvent): number | null {
   return widgetCell(view, event.target)?.pos ?? view.posAtCoords({ x: event.clientX, y: event.clientY });
 }
 
+/** A click on a rendered table: the caret goes to the cell source (the table then shows its source). */
+function selectCell(view: EditorView, wrap: HTMLElement, target: Element): void {
+  const hit = widgetCell(view, target);
+  view.dispatch({ selection: { anchor: hit ? hit.pos : view.posAtDOM(wrap) } });
+  view.focus();
+}
+
+/** Pointer distance (px) after which a press on a header cell becomes a column drag. */
+const DRAG_THRESHOLD = 5;
+const DROP_CLASS = 'md-table-drop';
+
+/**
+ * A press on a header cell of a rendered table. A release without movement is a cell click; a
+ * drag marks the header cell under the pointer and a drop on another header cell sends
+ * `moveColumn`. Escape cancels. The document does not change during the drag.
+ */
+class HeaderDrag {
+  private readonly column: number;
+  private readonly startX: number;
+  private readonly startY: number;
+  private dragging = false;
+  private drop: HTMLElement | null = null;
+
+  constructor(
+    private readonly view: EditorView,
+    private readonly command: (c: Command) => void,
+    private readonly wrap: HTMLElement,
+    private readonly header: HTMLElement,
+    event: MouseEvent,
+  ) {
+    this.column = Number(header.dataset['col']);
+    this.startX = event.clientX;
+    this.startY = event.clientY;
+  }
+
+  start(): void {
+    document.addEventListener('pointermove', this.move);
+    document.addEventListener('pointerup', this.release);
+    document.addEventListener('keydown', this.key, true);
+  }
+
+  private readonly move = (event: PointerEvent): void => {
+    if (!this.dragging) {
+      if (Math.hypot(event.clientX - this.startX, event.clientY - this.startY) <= DRAG_THRESHOLD) return;
+      this.dragging = true;
+    }
+    this.mark(this.headerAt(event.target));
+  };
+
+  private readonly release = (event: PointerEvent): void => {
+    this.stop();
+    if (!this.dragging) {
+      if (this.header.isConnected) selectCell(this.view, this.wrap, this.header);
+      return;
+    }
+    const drop = this.headerAt(event.target);
+    if (!drop || !this.wrap.isConnected) return;
+    const target = Number(drop.dataset['col']);
+    if (target === this.column) return;
+    const from = this.view.posAtDOM(this.wrap);
+    this.command(
+      tableActionFor(
+        { kind: 'moveColumn', index: target, column: this.column },
+        { from, to: from + Number(this.wrap.dataset['length']) },
+        Number(this.wrap.dataset['rows']),
+        Number(this.wrap.dataset['columns']),
+      ),
+    );
+  };
+
+  private readonly key = (event: KeyboardEvent): void => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.stop();
+  };
+
+  /** The header cell of this table at `target` (not on a button), or null. */
+  private headerAt(target: EventTarget | null): HTMLElement | null {
+    if (!(target instanceof Element) || target.closest(`.${TABLE_BUTTON}`)) return null;
+    const header = target.closest<HTMLElement>('th');
+    return header && this.wrap.contains(header) ? header : null;
+  }
+
+  private mark(header: HTMLElement | null): void {
+    if (header === this.drop) return;
+    this.drop?.classList.remove(DROP_CLASS);
+    header?.classList.add(DROP_CLASS);
+    this.drop = header;
+  }
+
+  private stop(): void {
+    this.mark(null);
+    document.removeEventListener('pointermove', this.move);
+    document.removeEventListener('pointerup', this.release);
+    document.removeEventListener('keydown', this.key, true);
+  }
+}
+
 /**
  * Clicks: check boxes toggle `[ ]`/`[x]`; table "+"/"×" buttons send `tableAction`; a click on a
- * table cell puts the caret at the cell's source (the table then shows its source); a click
+ * table cell puts the caret at the cell's source (the table then shows its source); a press on a
+ * header cell of a writable table can also drag the column onto another header cell; a click
  * on a formula, a diagram or an HTML block puts the caret at its start.
  * Ctrl/Cmd-clicks are left to the page handler (link / gotoSource).
  */
@@ -1484,10 +1584,13 @@ function clicks(command: (c: Command) => void): Extension {
         return true;
       }
       if (wrap) {
-        const hit = widgetCell(view, target);
-        view.dispatch({ selection: { anchor: hit ? hit.pos : view.posAtDOM(wrap) } });
-        view.focus();
         event.preventDefault();
+        const header = target.closest<HTMLElement>('th');
+        if (header && !view.state.readOnly && !view.state.facet(awaitingDoubleClick)) {
+          new HeaderDrag(view, command, wrap, header, event).start();
+          return true;
+        }
+        selectCell(view, wrap, target);
         return true;
       }
       // A rendered formula, diagram or HTML block: the caret goes to its start (the block then shows its source).

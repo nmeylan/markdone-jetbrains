@@ -450,6 +450,11 @@
     font-weight: 600;
     background: var(--md-table-header-bg);
   }
+  /* Drop target header cell while a column is dragged by its header. */
+  .md-table th.md-table-drop {
+    outline: 2px solid var(--md-control-bg);
+    outline-offset: -2px;
+  }
 
   /* Math (KaTeX), Mermaid diagrams, code highlighting. */
   /*
