@@ -81,6 +81,7 @@ Set them on `:root`. All colours are CSS colours, all fonts are `font-family` li
 | `--md-code-bg` | `#f6f8fa` | Code background |
 | `--md-table-header-bg` | `#eaeef2` | Table header background |
 | `--md-border` | `#d1d9e0` | Quote bar, table borders, horizontal rule |
+| `--md-table-cell-min-width` | `100px` | Minimum width of a table cell |
 | `--md-link` | `#0969da` | Link colour |
 | `--md-marker` | `#6e7781` | Colour of visible Markdown markers (`#`, `**`, `>`, …) |
 | `--md-error` | `#cf222e` | Mermaid error message |

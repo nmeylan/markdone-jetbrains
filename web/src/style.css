@@ -48,6 +48,7 @@
     --md-strong-fg: currentColor;
     --md-em-fg: currentColor;
     --md-table-header-bg: #eaeef2;
+    --md-table-cell-min-width: 100px;
     --md-heading-font: var(--md-font-body);
     --md-heading-weight: 600;
     --md-h1-size: 2em;
@@ -442,6 +443,8 @@
   .md-table th,
   .md-table td {
     position: relative;
+    box-sizing: border-box;
+    min-width: var(--md-table-cell-min-width);
     border: 1px solid var(--md-border);
     padding: 4px 10px;
   }

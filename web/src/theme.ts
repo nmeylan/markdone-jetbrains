@@ -21,6 +21,8 @@ export const editorTheme = EditorView.theme({
     margin: '0 auto',
     padding: 'var(--md-content-padding, 16px 32px 64px)',
     caretColor: 'var(--md-caret)',
+    // Flex item of `.cm-scroller`: without it, a wide table grows the content instead of scrolling in its wrap.
+    minWidth: '0',
   },
   // CodeMirror sets the line padding: the space above headings goes through a variable.
   '.cm-line.md-h': { paddingTop: 'var(--md-heading-space, 0px)' },
