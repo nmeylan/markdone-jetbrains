@@ -24,7 +24,7 @@
  * md-drawio-message, md-drawio-error, md-drawio-pending, hljs-*.
  */
 import { syntaxTree } from '@codemirror/language';
-import { Annotation, type EditorState, type Extension, Facet, type Range, StateEffect, StateField, type Transaction } from '@codemirror/state';
+import { Annotation, type EditorState, type Extension, Facet, type Range, StateEffect, type StateEffectType, StateField, type Transaction } from '@codemirror/state';
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view';
 import type { SyntaxNode, SyntaxNodeRef } from '@lezer/common';
 
@@ -36,6 +36,7 @@ import { CodeHighlighter, type LineRange, hljsName } from './heavy/highlight';
 import { type ImageSource, resolveImage } from './images';
 import { type InlineHtml, inlineHtmlOf } from './html-tags';
 import { pathExists, pathsChanged } from './paths';
+import { commitExists, commitsChanged } from './commits';
 import type { Command } from './protocol';
 import { type CellModel, type RowModel, type Segment, type TableButtonKind, type TableModel, cellAt, endsWithEscape, escapeCellPipes, tableActionFor, tableModel } from './table-model';
 
@@ -327,11 +328,17 @@ function segmentNode(segment: Segment, docId: string): Node {
   const span = document.createElement('span');
   span.className = segment.cls;
   span.textContent = segment.text;
-  // Path code: `md-path` once the IDE said the file exists (`pathsPlugin` updates it later).
-  const path = segment.cls.split(' ').includes('md-code') ? codePath(segment.text) : null;
-  if (path) {
-    span.dataset['path'] = path;
-    if (pathExists(docId, path)) span.classList.add('md-path');
+  // Path and commit code: `md-path`/`md-commit` once the IDE said it exists (`codeLinksPlugin` updates it later).
+  if (segment.cls.split(' ').includes('md-code')) {
+    const path = codePath(segment.text);
+    const hash = path ? null : codeCommit(segment.text);
+    if (path) {
+      span.dataset['path'] = path;
+      if (pathExists(docId, path)) span.classList.add('md-path');
+    } else if (hash) {
+      span.dataset['commit'] = hash;
+      if (commitExists(docId, hash)) span.classList.add('md-commit');
+    }
   }
   return span;
 }
@@ -481,9 +488,9 @@ class TableWidget extends WidgetType {
     if (event.type === 'copy') return hasTableSelection();
     if (event.type !== 'mousedown' || (event as MouseEvent).button !== 0 || !(event.target instanceof HTMLElement)) return false;
     if (event.target.closest(`.${TABLE_BUTTON}`)) return false;
-    // Ctrl/Cmd-click on a file path opens the file (main.ts).
+    // Ctrl/Cmd-click on a file path or a commit opens it (main.ts).
     if ((event as MouseEvent).ctrlKey || (event as MouseEvent).metaKey) {
-      if (event.target.closest('.md-path')) return false;
+      if (event.target.closest('.md-path, .md-commit')) return false;
     }
     const view = EditorView.findFromDOM(event.target.closest<HTMLElement>('.cm-editor') ?? event.target);
     return view?.state.facet(awaitingDoubleClick) ?? false;
@@ -800,12 +807,21 @@ export function codePath(text: string): string | null {
   return t;
 }
 
-/** The path inside an `InlineCode` node, or `null`. */
-export function inlineCodePath(state: EditorState, node: SyntaxNode): string | null {
+/** The text inside an `InlineCode` node, without its backticks. */
+export function inlineCodeText(state: EditorState, node: SyntaxNode): string {
   const marks = node.getChildren('CodeMark');
   const from = marks[0]?.to ?? node.from;
   const to = marks.length > 1 ? (marks[marks.length - 1]?.from ?? node.to) : node.to;
-  return codePath(state.doc.sliceString(from, to));
+  return state.doc.sliceString(from, to);
+}
+
+/** The commit hash written as inline code (`9d0bd5c`, 7 to 40 hex digits, any case), or `null`. */
+export function codeCommit(text: string): string | null {
+  // Shorter than a hash: no trim and no regex for most inline code.
+  if (text.length < 7) return null;
+  const t = text.trim();
+  if (t.length < 7 || t.length > 40 || !/^[0-9a-f]+$/i.test(t)) return null;
+  return t;
 }
 
 const hide = Decoration.replace({});
@@ -971,10 +987,15 @@ function buildInline(view: EditorView, code: CodeHighlighter, docChanged: boolea
             out.push(marks[name].range(from, to));
             return;
           case 'InlineCode': {
-            // A file path is marked only when the IDE said the file exists (async, `paths`).
-            const path = inlineCodePath(state, ref.node);
-            if (path && pathExists(state.facet(docIdFacet), path)) {
+            // A file path or a commit is marked only when the IDE said it exists (async, `paths`, `commits`).
+            const docId = state.facet(docIdFacet);
+            const text = inlineCodeText(state, ref.node);
+            const path = codePath(text);
+            const hash = path ? null : codeCommit(text);
+            if (path && pathExists(docId, path)) {
               out.push(Decoration.mark({ class: 'md-code md-path', attributes: { 'data-path': path } }).range(from, to));
+            } else if (hash && commitExists(docId, hash)) {
+              out.push(Decoration.mark({ class: 'md-code md-commit', attributes: { 'data-commit': hash } }).range(from, to));
             } else {
               out.push(marks.InlineCode.range(from, to));
             }
@@ -1221,7 +1242,7 @@ const inlinePlugin = ViewPlugin.fromClass(
         u.viewportChanged ||
         u.selectionSet ||
         syntaxTree(u.startState) !== syntaxTree(u.state) ||
-        u.transactions.some((tr) => tr.effects.some((e) => e.is(refresh) || e.is(pathsChanged)))
+        u.transactions.some((tr) => tr.effects.some((e) => e.is(refresh) || e.is(pathsChanged) || e.is(commitsChanged)))
       ) {
         this.decorations = buildInline(u.view, this.code, u.docChanged);
       }
@@ -2032,19 +2053,32 @@ const cellEditCloser = ViewPlugin.fromClass(
   },
 );
 
-/** Table cells are widgets: a `paths` answer toggles `md-path` on their path code in place. */
-const pathsPlugin = ViewPlugin.fromClass(
+function hasEffect(u: ViewUpdate, type: StateEffectType<null>): boolean {
+  return u.transactions.some((tr) => tr.effects.some((e) => e.is(type)));
+}
+
+/** Table cells are widgets: a `paths` or `commits` answer toggles `md-path`/`md-commit` on their code in place. */
+const codeLinksPlugin = ViewPlugin.fromClass(
   class {
     update(u: ViewUpdate): void {
-      if (!u.transactions.some((tr) => tr.effects.some((e) => e.is(pathsChanged)))) return;
+      const paths = hasEffect(u, pathsChanged);
+      const commits = hasEffect(u, commitsChanged);
+      if (!paths && !commits) return;
       const docId = u.state.facet(docIdFacet);
-      for (const span of u.view.dom.querySelectorAll<HTMLElement>('.md-table-wrap [data-path]')) {
-        span.classList.toggle('md-path', pathExists(docId, span.dataset['path'] ?? ''));
+      if (paths) {
+        for (const span of u.view.dom.querySelectorAll<HTMLElement>('.md-table-wrap [data-path]')) {
+          span.classList.toggle('md-path', pathExists(docId, span.dataset['path'] ?? ''));
+        }
+      }
+      if (commits) {
+        for (const span of u.view.dom.querySelectorAll<HTMLElement>('.md-table-wrap [data-commit]')) {
+          span.classList.toggle('md-commit', commitExists(docId, span.dataset['commit'] ?? ''));
+        }
       }
     }
   },
 );
 
 export function livePreview(command: (c: Command) => void): Extension {
-  return [cellEdit, pageCommand.of(command), cellEditCloser, inlinePlugin, tableField, windowPlugin, pathsPlugin, clicks(command)];
+  return [cellEdit, pageCommand.of(command), cellEditCloser, inlinePlugin, tableField, windowPlugin, codeLinksPlugin, clicks(command)];
 }

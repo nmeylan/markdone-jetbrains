@@ -416,3 +416,9 @@ interface FileColorManagerStatics {
 interface FileColorManager {
     fun getColor(name: String): Color?
 }
+
+/** Commit lookup of the plugin (a Kotlin object). It runs Git: call it off the EDT. */
+@Remote("ch.nmeylan.markdone.jcef.CommitResolver", plugin = "ch.nmeylan.markdone")
+interface CommitResolver {
+    fun existing(project: Project, hashes: Collection<String>): Set<String>
+}

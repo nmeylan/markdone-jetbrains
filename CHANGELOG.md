@@ -7,6 +7,7 @@
 - Settings: link to the CSS customization guide.
 - Better light theme: GitHub colors and a distinct color for each heading level.
 - Tokyo themes: level 6 headings now use their own theme color.
+- Ctrl/Cmd-click on a commit hash in inline code lets you open it in the Git log or show its diff.
 - Edit mode: sort table rows by a column from the table context menu.
 - Edit mode: a sort button on each table header cell sorts the rows by that column.
 - Edit mode: move a table column by dragging its header cell onto another header cell.

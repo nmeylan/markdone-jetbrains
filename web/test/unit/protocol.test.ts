@@ -125,3 +125,18 @@ describe('raw HTML setting (protocol v2.8, protocol/fixtures/messages/html.json)
     expect(validateIdeMessage(msg)).toBeNull();
   });
 });
+
+describe('commit hash answers (protocol v2.10, protocol/fixtures/messages/commits.json)', () => {
+  const fixture = JSON.parse(readFileSync(fileURLToPath(new URL('../../../protocol/fixtures/messages/commits.json', import.meta.url)), 'utf8')) as {
+    commits: Record<string, unknown>;
+    invalid: unknown[];
+  };
+
+  it('accepts the commits of the fixture', () => {
+    expect(validateIdeMessage(fixture.commits)).toBe(fixture.commits);
+  });
+
+  it.each(fixture.invalid.map((m, i) => [i, m] as const))('rejects invalid message %i of the fixture', (_, msg) => {
+    expect(validateIdeMessage(msg)).toBeNull();
+  });
+});
