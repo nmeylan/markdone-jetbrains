@@ -6,7 +6,7 @@
 - A file path in code or a link no longer falls back to the project root when the file is not next to the Markdown file.
 - Settings: link to the CSS customization guide.
 - Table cells are at least 100px wide, so short columns stay readable.
-- Wide tables scroll inside the table instead of scrolling the whole editor.
+- Wide tables, math blocks and HTML blocks scroll inside their own box instead of scrolling the whole editor.
 
 ## 1.0.3 - 2026-11-22
 
