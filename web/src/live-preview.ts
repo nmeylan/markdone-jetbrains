@@ -2140,6 +2140,8 @@ class ColumnResize {
     this.handle.addEventListener('pointermove', this.move);
     this.handle.addEventListener('pointerup', this.release);
     this.handle.addEventListener('pointercancel', this.cancel);
+    // The handle left the page during the drag (widget rebuilt): no `pointerup` comes. After a `pointerup`, `stop` removed it.
+    this.handle.addEventListener('lostpointercapture', this.cancel);
   }
 
   private readonly move = (event: PointerEvent): void => {
@@ -2163,6 +2165,7 @@ class ColumnResize {
     this.handle.removeEventListener('pointermove', this.move);
     this.handle.removeEventListener('pointerup', this.release);
     this.handle.removeEventListener('pointercancel', this.cancel);
+    this.handle.removeEventListener('lostpointercapture', this.cancel);
   }
 }
 
