@@ -470,7 +470,7 @@ class SharedBrowserService : Disposable {
             is PageMessage.TableAction -> {
                 val action = TableEdit.Action.of(message.action) ?: return
                 sync.flush {
-                    if (session.syncs[doc.docId] === sync) TableActions.perform(doc.source.project, doc.document, message.cell, action)
+                    if (session.syncs[doc.docId] === sync) TableActions.perform(doc.source.project, doc.document, message.cell, action, message.target)
                 }
             }
             is PageMessage.PathsExist -> answerPathsExist(session, doc, message)

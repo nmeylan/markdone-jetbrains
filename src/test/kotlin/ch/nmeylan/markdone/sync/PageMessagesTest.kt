@@ -185,9 +185,10 @@ class PageMessagesTest {
     fun tableAction() {
         fun ta(body: String) = PageMessages.parse("command", """{"type":"command","docId":"$id","name":"tableAction",$body}""")
         for (action in PageMessages.TABLE_ACTIONS) {
+            if (action == "moveColumn") continue
             assertEquals(PageMessage.TableAction(id, action, TableCell(0, 10, 2, 1)), ta(""""action":"$action","from":0,"to":10,"row":2,"column":1"""))
         }
-        assertEquals(11, PageMessages.TABLE_ACTIONS.size)
+        assertEquals(15, PageMessages.TABLE_ACTIONS.size)
         assertNull(ta(""""action":"rm -rf","from":0,"to":10,"row":0,"column":0"""))
         assertNull(ta(""""action":"insertRow","from":0,"to":10,"row":0,"column":0"""))
         assertNull(ta(""""action":"","from":0,"to":10,"row":0,"column":0"""))
@@ -197,6 +198,23 @@ class PageMessagesTest {
         assertNull(ta(""""action":"reformat","from":0,"to":10,"row":0.5,"column":0"""))
         assertNull(ta(""""action":"reformat","from":0,"to":10,"row":0,"column":-1"""))
         assertNull(ta(""""action":"reformat","from":0,"to":10,"row":0,"column":0,"extra":1"""))
+    }
+
+    @Test
+    fun tableActionTarget() {
+        fun ta(body: String) = PageMessages.parse("command", """{"type":"command","docId":"$id","name":"tableAction",$body}""")
+        assertEquals(
+            PageMessage.TableAction(id, "sortToggle", TableCell(0, 10, 0, 1)),
+            ta(""""action":"sortToggle","from":0,"to":10,"row":0,"column":1"""),
+        )
+        assertEquals(
+            PageMessage.TableAction(id, "moveColumn", TableCell(0, 10, 0, 1), 2),
+            ta(""""action":"moveColumn","from":0,"to":10,"row":0,"column":1,"target":2"""),
+        )
+        assertNull(ta(""""action":"moveColumn","from":0,"to":10,"row":0,"column":1"""))
+        assertNull(ta(""""action":"sortToggle","from":0,"to":10,"row":0,"column":1,"target":2"""))
+        assertNull(ta(""""action":"moveColumn","from":0,"to":10,"row":0,"column":1,"target":-1"""))
+        assertNull(ta(""""action":"sortSideways","from":0,"to":10,"row":0,"column":1"""))
     }
 
     @Test

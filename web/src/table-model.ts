@@ -203,8 +203,35 @@ export function cellAt(model: TableModel, rel: number): { row: number; column: n
   return { row, column };
 }
 
-/** Hover buttons of the table widget. `index` = boundary (add) or row/column (remove). */
-export type TableButton = { kind: 'addRow' | 'addColumn' | 'removeRow' | 'removeColumn'; index: number };
+/**
+ * Hover buttons of the table widget and the header drag. `index` = boundary (add), row/column
+ * (remove, sort) or drop column (moveColumn); `column` = dragged column (moveColumn).
+ * `source` (show the table source) is page-only: it sends no `tableAction`.
+ */
+export type TableButton = { kind: Exclude<TableButtonKind, 'source'>; index: number; column?: number };
+
+export type TableButtonKind = 'addRow' | 'addColumn' | 'removeRow' | 'removeColumn' | 'sort' | 'moveColumn' | 'source';
+
+/** Cell text as written in the source: each unescaped `|` becomes `\|` (a backslash escapes the next character). */
+export function escapeCellPipes(text: string): string {
+  if (!text.includes('|')) return text;
+  let out = '';
+  let escaped = false;
+  for (const char of text) {
+    if (escaped) escaped = false;
+    else if (char === '\\') escaped = true;
+    else if (char === '|') out += '\\';
+    out += char;
+  }
+  return out;
+}
+
+/** True when `text` ends with an odd number of backslashes (its last backslash would escape the next pipe). */
+export function endsWithEscape(text: string): boolean {
+  let count = 0;
+  for (let index = text.length - 1; index >= 0 && text[index] === '\\'; index--) count++;
+  return count % 2 === 1;
+}
 
 /**
  * The `tableAction` command of a hover button. Boundaries: row boundary `i` is above row `i`
@@ -242,6 +269,12 @@ export function tableActionFor(button: TableButton, table: { from: number; to: n
       action = 'removeColumn';
       column = button.index;
       break;
+    case 'sort':
+      action = 'sortToggle';
+      column = button.index;
+      break;
+    case 'moveColumn':
+      return { name: 'tableAction', action: 'moveColumn', from: table.from, to: table.to, row: 0, column: button.column ?? 0, target: button.index };
   }
   return { name: 'tableAction', action, from: table.from, to: table.to, row, column };
 }

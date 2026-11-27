@@ -144,6 +144,7 @@ test('table widget: rendered with alignment; hover buttons send tableAction; car
     ['addColumn', 2, 'insertColumnRight', 0, 1],
     ['removeRow', 2, 'removeRow', 2, 0],
     ['removeColumn', 0, 'removeColumn', 0, 0],
+    ['sort', 1, 'sortToggle', 0, 1],
   ];
   for (const [kind, index] of expected) {
     await wrap.hover();
@@ -159,18 +160,167 @@ test('table widget: rendered with alignment; hover buttons send tableAction; car
   // The buttons do not move the caret and change nothing.
   expect(await page.evaluate(() => window.__harness.selection())).toEqual([[0, 0]]);
   expect(await page.evaluate(() => window.markdone?.__debug.docChanges('d1'))).toBe(0);
-  // A click on a cell: caret at the cell source, the source is shown.
+  // A click on a cell: the cell editor opens in it, caret at the cell source, the table stays rendered.
   await page.locator('.md-table td', { hasText: '2' }).click();
+  await expect(page.locator('.md-table td .md-table-cell-editor')).toHaveValue('2');
   expect(await page.evaluate(() => window.__harness.selection())).toEqual([[TABLE_DOC.indexOf('2 |'), TABLE_DOC.indexOf('2 |')]]);
-  await expect(page.locator('.md-table')).toHaveCount(0);
-  await expect(page.locator('.md-table-src')).toHaveCount(4);
-  // Caret out again: rendered.
-  await caret(page, TABLE_DOC.length - 1);
   await expect(page.locator('.md-table')).toHaveCount(1);
+  await expect(page.locator('.md-table-src')).toHaveCount(0);
   // Read-only: no buttons.
   await page.evaluate(() => window.markdone?.receive({ type: 'writable', docId: 'd1', writable: false }));
   await wrap.hover();
   await expect(btn('addRow', 1)).toBeHidden();
+});
+
+/** A point in the left part of a header cell: the sort button is at its right edge. */
+async function headerPoint(page: Page, text: string): Promise<{ x: number; y: number }> {
+  const box = await page.locator('.md-table th', { hasText: text }).boundingBox();
+  if (!box) throw new Error('no header');
+  return { x: box.x + 10, y: box.y + box.height / 2 };
+}
+
+test('table header drag: a drop on another header sends moveColumn; a press without movement is a click', async ({ page, guard }) => {
+  void guard;
+  await openHarness(page, TABLE_DOC);
+  await caret(page, 0);
+  const a = await headerPoint(page, 'A');
+  const b = await headerPoint(page, 'B');
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 5 });
+  await expect(page.locator('.md-table th.md-table-drop')).toHaveText('B');
+  await page.mouse.up();
+  await frames(page, 2);
+  await expect(page.locator('.md-table-drop')).toHaveCount(0);
+  expect(await sent(page, 'command')).toEqual([
+    { type: 'command', docId: 'd1', name: 'tableAction', action: 'moveColumn', from: T_FROM, to: T_TO, row: 0, column: 0, target: 1 },
+  ]);
+  expect(await page.evaluate(() => window.__harness.selection())).toEqual([[0, 0]]);
+  expect(await page.evaluate(() => window.markdone?.__debug.docChanges('d1'))).toBe(0);
+  // Press and release without movement: the cell editor opens in the header cell.
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(page.locator('.md-table th .md-table-cell-editor')).toHaveValue('A');
+  expect(await page.evaluate(() => window.__harness.selection())).toEqual([[TABLE_DOC.indexOf('A |'), TABLE_DOC.indexOf('A |')]]);
+  await expect(page.locator('.md-table')).toHaveCount(1);
+});
+
+/** The first line of the page document that starts with `prefix`, or null. */
+function lineOf(page: Page, prefix: string, docId = 'd1'): Promise<string | null> {
+  return page.evaluate(([d, p]) => (window.__harness.docText(d) ?? '').split('\n').find((l) => l.startsWith(p)) ?? null, [docId, prefix] as const);
+}
+
+test('cell editor: typing changes only the cell, pipes are escaped, a closing pipe is never escaped; the table stays rendered', async ({ page, guard }) => {
+  void guard;
+  await openHarness(page, TABLE_DOC);
+  await caret(page, 0);
+  await page.locator('.md-table td', { hasText: '2' }).click();
+  const field = page.locator('.md-table-cell-editor');
+  await expect(field).toBeFocused();
+  await page.keyboard.type('x y|');
+  await expect(field).toHaveValue('2x y\\|');
+  expect(await lineOf(page, '| 1')).toBe('| 1 | 2x y\\| |');
+  await expect(page.locator('.md-table')).toHaveCount(1);
+  await expect(page.locator('.md-table-src')).toHaveCount(0);
+  // Compact cells: a trailing backslash gets a space before the pipe.
+  await page.evaluate(() => window.__harness.load('d2', 'Intro\n\n|a|b|\n|-|-|\n|c|d|\n'));
+  const a = await headerPoint(page, 'a');
+  await page.mouse.click(a.x, a.y);
+  await expect(field).toBeFocused();
+  await page.keyboard.type('\\');
+  await expect(field).toHaveValue('a\\');
+  expect(await lineOf(page, '|a', 'd2')).toBe('|a\\ |b|');
+  await page.evaluate(() => window.__harness.settled());
+  expect(await page.evaluate(() => window.__harness.hostText('d2'))).toBe('Intro\n\n|a\\ |b|\n|-|-|\n|c|d|\n');
+});
+
+test('cell editor: Mod-Z goes to the IDE; an IDE change of the cell shows in the field', async ({ page, guard }) => {
+  void guard;
+  await openHarness(page, TABLE_DOC);
+  await page.evaluate(() => (window.__harness.options.autoUndo = false));
+  await caret(page, 0);
+  await page.locator('.md-table td', { hasText: '2' }).click();
+  const field = page.locator('.md-table-cell-editor');
+  await expect(field).toBeFocused();
+  await page.keyboard.type('xy');
+  await page.evaluate(() => window.__harness.settled());
+  await page.keyboard.press('ControlOrMeta+z');
+  await frames(page, 2);
+  expect((await sent(page, 'command')).map((c) => c['name'])).toEqual(['undo']);
+  expect(await lineOf(page, '| 1')).toBe('| 1 | 2xy |');
+  await expect(field).toHaveValue('2xy');
+  // The IDE runs the undo: its `change` rewrites the cell, the field follows.
+  await page.evaluate(() => window.__harness.undo('d1'));
+  const undone = await lineOf(page, '| 1');
+  expect(undone).not.toBe('| 1 | 2xy |');
+  await expect(field).toHaveValue((undone ?? '').slice('| 1 | '.length, -' |'.length));
+  await expect(field).toBeFocused();
+  // The IDE inserts a row above: the field moves with its cell, typing still edits it.
+  await page.evaluate((at) => window.__harness.external('d1', [{ from: at, to: at, insert: '| 7 | 8 |\n' }]), TABLE_DOC.indexOf('| 1'));
+  await expect(page.locator('.md-table td[data-row="2"] .md-table-cell-editor')).toHaveCount(1);
+  await page.keyboard.type('q');
+  expect(await lineOf(page, '| 1')).toBe(`${(undone ?? '').slice(0, -' |'.length)}q |`);
+  expect(await lineOf(page, '| 7')).toBe('| 7 | 8 |');
+});
+
+test('cell editor: Escape closes it with the caret out of the table; "Edit source" shows the source', async ({ page, guard }) => {
+  void guard;
+  await openHarness(page, TABLE_DOC);
+  await caret(page, 0);
+  await page.locator('.md-table td', { hasText: '2' }).click();
+  await expect(page.locator('.md-table-cell-editor')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.md-table-cell-editor')).toHaveCount(0);
+  await expect(page.locator('.md-table')).toHaveCount(1);
+  expect(await page.evaluate(() => window.__harness.selection())).toEqual([[T_TO + 1, T_TO + 1]]);
+  // A press in the page margin (a narrow content column), outside the editor content, also closes it.
+  await page.locator('.cm-content').evaluate((content) => (content.style.maxWidth = '600px'));
+  await page.locator('.md-table td', { hasText: '2' }).click();
+  await expect(page.locator('.md-table-cell-editor')).toBeFocused();
+  await page.mouse.click(1000, 40);
+  expect(await page.evaluate(() => document.elementFromPoint(1000, 40)?.closest('.cm-content'))).toBeNull();
+  await expect(page.locator('.md-table-cell-editor')).toHaveCount(0);
+  await expect(page.locator('.md-table')).toHaveCount(1);
+  // A table that ends the document: the caret goes to the end of the line above it.
+  const last = 'Intro\n\n| A | B |\n|---|---|\n| 1 | 2 |';
+  await page.evaluate((t) => window.__harness.load('d2', t), last);
+  await page.locator('.md-table td', { hasText: '2' }).click();
+  await expect(page.locator('.md-table-cell-editor')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.md-table-cell-editor')).toHaveCount(0);
+  expect(await page.evaluate(() => window.__harness.selection())).toEqual([['Intro\n'.length, 'Intro\n'.length]]);
+  await page.locator('.md-table-wrap').hover();
+  await page.locator('.md-table-source').click();
+  await expect(page.locator('.md-table')).toHaveCount(0);
+  await expect(page.locator('.md-table-src')).toHaveCount(3);
+  expect(await page.evaluate(() => window.__harness.selection())).toEqual([[last.indexOf('| A'), last.indexOf('| A')]]);
+});
+
+test('cell editor: Tab, Shift+Tab, Enter and arrows move it between cells; Tab on the last cell closes it', async ({ page, guard }) => {
+  void guard;
+  await openHarness(page, TABLE_DOC);
+  await caret(page, 0);
+  const a = await headerPoint(page, 'A');
+  await page.mouse.click(a.x, a.y);
+  const field = page.locator('.md-table-cell-editor');
+  await expect(field).toHaveValue('A');
+  const steps: [string, string][] = [['Tab', 'B'], ['Tab', '1'], ['Enter', '3'], ['ArrowUp', '1'], ['Shift+Tab', 'B']];
+  for (const [key, value] of steps) {
+    await page.keyboard.press(key);
+    await expect(field).toHaveValue(value);
+    await expect(field).toBeFocused();
+  }
+  await expect(field).toHaveCount(1);
+  // Down twice to the last cell, then Tab: the field closes, the table stays rendered.
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(field).toHaveValue('`x\\|y`');
+  await page.keyboard.press('Tab');
+  await expect(field).toHaveCount(0);
+  await expect(page.locator('.md-table')).toHaveCount(1);
+  expect(await page.evaluate(() => window.__harness.selection())).toEqual([[T_TO + 1, T_TO + 1]]);
+  expect(await page.evaluate(() => window.markdone?.__debug.docChanges('d1'))).toBe(0);
 });
 
 test('table widget: a cell with one character is at least 100px wide', async ({ page, guard }) => {
@@ -183,6 +333,97 @@ test('table widget: a cell with one character is at least 100px wide', async ({ 
     expect(width).toBeGreaterThanOrEqual(100);
     expect(width).toBeLessThan(105);
   }
+});
+
+/** Drags the resize handle of header cell `column` by `dx` px. */
+async function dragResize(page: Page, column: number, dx: number): Promise<void> {
+  const box = await page.locator(`.md-table-resize[data-col="${column}"]`).boundingBox();
+  if (!box) throw new Error('no resize handle');
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y, { steps: 5 });
+  await page.mouse.up();
+}
+
+/** Widths of the cells of `column`, header first. */
+function columnWidths(page: Page, column: number): Promise<number[]> {
+  return page.locator(`.md-table th[data-col="${column}"], .md-table td[data-col="${column}"]`).evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().width));
+}
+
+test('column resize: a drag on the header border sets the width in the page only; it stays across cell edits and follows the column once the host moved it', async ({ page, guard }) => {
+  void guard;
+  await openHarness(page, TABLE_DOC);
+  await caret(page, 0);
+  const [start = 0] = await columnWidths(page, 0);
+  await dragResize(page, 0, 150);
+  await frames(page, 2);
+  const dragged = await columnWidths(page, 0);
+  expect(dragged).toHaveLength(3);
+  for (const width of dragged) expect(Math.abs(width - (start + 150))).toBeLessThanOrEqual(2);
+  await expect(page.locator('.md-table-cell-editor')).toHaveCount(0);
+  await expect(page.locator('.md-table-drop')).toHaveCount(0);
+  expect(await sent(page, 'command')).toEqual([]);
+  expect(await page.evaluate(() => window.markdone?.__debug.docChanges('d1'))).toBe(0);
+  // Typing in a cell of the column updates the widget: the width stays.
+  await page.locator('.md-table td', { hasText: '1' }).click();
+  await expect(page.locator('.md-table-cell-editor')).toBeFocused();
+  await page.keyboard.type('z');
+  expect(await lineOf(page, '| 1')).toBe('| 1z | 2 |');
+  expect(await columnWidths(page, 0)).toEqual(dragged);
+  await page.keyboard.press('Escape');
+  // A moves onto B; the host sends the moved table: the width is on A, now the second column.
+  const a = await headerPoint(page, 'A');
+  const b = await headerPoint(page, 'B');
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 5 });
+  await page.mouse.up();
+  await frames(page, 2);
+  expect((await sent(page, 'command')).map((c) => c['action'])).toEqual(['moveColumn']);
+  // A host change that does not move the column: the width stays on A, the first column.
+  await page.evaluate(() => window.__harness.external('d1', [{ from: 0, to: 0, insert: 'X' }]));
+  await expect(page.locator('.md-table th')).toHaveText(['A', 'B']);
+  expect(await columnWidths(page, 0)).toEqual(dragged);
+  const moved = '| B | A |\n|--:|:--|\n| 2 | 1z |\n| `x\\|y` | 3 |';
+  await page.evaluate(([from, to, insert]) => window.__harness.external('d1', [{ from, to, insert }]), [T_FROM + 1, T_TO + 2, moved] as const);
+  await expect(page.locator('.md-table th')).toHaveText(['B', 'A']);
+  for (const width of await columnWidths(page, 1)) expect(Math.abs(width - (start + 150))).toBeLessThanOrEqual(2);
+  for (const width of await columnWidths(page, 0)) expect(width).toBeLessThan(start + 50);
+  // A moves back onto B, the host changes a cell instead: the move is dropped, a later moved table keeps the widths where they are.
+  const a2 = await headerPoint(page, 'A');
+  const b2 = await headerPoint(page, 'B');
+  await page.mouse.move(a2.x, a2.y);
+  await page.mouse.down();
+  await page.mouse.move(b2.x, b2.y, { steps: 5 });
+  await page.mouse.up();
+  await frames(page, 2);
+  expect((await sent(page, 'command')).map((c) => c['action'])).toEqual(['moveColumn', 'moveColumn']);
+  const cell = T_FROM + 1 + moved.indexOf('| 2') + 2;
+  await page.evaluate((at) => window.__harness.external('d1', [{ from: at, to: at, insert: '2' }]), cell);
+  await expect(page.locator('.md-table td').first()).toHaveText('22');
+  const back = '| A | B |\n|:--|--:|\n| 1z | 22 |\n| 3 | `x\\|y` |';
+  await page.evaluate(([from, to, insert]) => window.__harness.external('d1', [{ from, to, insert }]), [T_FROM + 1, T_FROM + 2 + moved.length, back] as const);
+  await expect(page.locator('.md-table th')).toHaveText(['A', 'B']);
+  for (const width of await columnWidths(page, 1)) expect(Math.abs(width - (start + 150))).toBeLessThanOrEqual(2);
+  for (const width of await columnWidths(page, 0)) expect(width).toBeLessThan(start + 50);
+});
+
+test('column resize: a column can be narrower than the cell minimum width; a reload restores the default width', async ({ page, guard }) => {
+  void guard;
+  await openHarness(page, 'Intro\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\nEnd\n');
+  await caret(page, 0);
+  await dragResize(page, 0, -50);
+  await frames(page, 2);
+  const narrow = await columnWidths(page, 0);
+  expect(narrow).toHaveLength(2);
+  for (const width of narrow) expect(width).toBeLessThan(100);
+  const before = (await sent(page, 'opened')).length;
+  await page.evaluate(() => window.__harness.send({ type: 'reload', docId: 'd1' }));
+  await page.waitForFunction((n) => window.__harness.log().filter((e) => e.msg.type === 'opened').length > n, before);
+  await expect(page.locator('.md-table-resized')).toHaveCount(0);
+  for (const width of await columnWidths(page, 0)) expect(width).toBeGreaterThanOrEqual(100);
 });
 
 test('table widget: a wide table scrolls inside its wrap, the content keeps the editor width', async ({ page, guard }) => {

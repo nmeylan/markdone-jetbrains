@@ -24,11 +24,11 @@
  * md-drawio-message, md-drawio-error, md-drawio-pending, hljs-*.
  */
 import { syntaxTree } from '@codemirror/language';
-import { type EditorState, type Extension, type Range, StateEffect, type StateEffectType, StateField } from '@codemirror/state';
+import { Annotation, type EditorState, type Extension, Facet, type Range, StateEffect, type StateEffectType, StateField, type Transaction } from '@codemirror/state';
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view';
 import type { SyntaxNode, SyntaxNodeRef } from '@lezer/common';
 
-import { awaitingDoubleClick } from './edit-mode';
+import { awaitingDoubleClick, endDoubleClickEdit } from './edit-mode';
 import { docIdFacet } from './controller';
 import { DEFAULT_PATTERN, type DrawioRef, parseDrawioRef } from './drawio-ref';
 import { Lru, hash53, heavyStats, keyOf, lazy } from './heavy/cache';
@@ -38,7 +38,7 @@ import { type InlineHtml, inlineHtmlOf } from './html-tags';
 import { pathExists, pathsChanged } from './paths';
 import { commitExists, commitsChanged } from './commits';
 import type { Command } from './protocol';
-import { type TableModel, cellAt, tableActionFor, tableModel } from './table-model';
+import { type CellModel, type RowModel, type Segment, type TableButtonKind, type TableModel, cellAt, endsWithEscape, escapeCellPipes, tableActionFor, tableModel } from './table-model';
 
 /** Counters for tests: work per build must not grow with the document. */
 export const stats = {
@@ -297,16 +297,117 @@ export function hasTableSelection(): boolean {
 /** Class of the hover buttons of the table widget (data-kind, data-index). */
 const TABLE_BUTTON = 'md-table-btn';
 
+/** Class of the cell editor's text field. */
+const CELL_EDITOR = 'md-table-cell-editor';
+
+/** Class suffix of a table hover button: its glyph and color. */
+function buttonClass(kind: TableButtonKind): string {
+  if (kind === 'sort' || kind === 'source') return kind;
+  return kind.startsWith('add') ? 'add' : 'remove';
+}
+
+/** Class of a resize handle on the right border of a header cell (data-col). */
+const RESIZE_HANDLE = 'md-table-resize';
+
+/** Width of a resized column on one cell; `null` = the stylesheet width. Inline styles win over the cell minimum width. */
+function applyCellWidth(cell: HTMLElement, width: number | null): void {
+  const value = width === null ? '' : `${width}px`;
+  cell.style.width = value;
+  cell.style.minWidth = value;
+  cell.style.maxWidth = value;
+  cell.classList.toggle('md-table-resized', width !== null);
+}
+
+/** Width of every cell of `column`. */
+function applyColumnWidth(table: HTMLTableElement, column: number, width: number | null): void {
+  for (const row of table.rows) {
+    const cell = row.cells[column];
+    if (cell) applyCellWidth(cell, width);
+  }
+}
+
+/** The resize handle of header cell `column`: a drag on it resizes the column. */
+function resizeHandle(view: EditorView, column: number): HTMLElement {
+  const handle = document.createElement('span');
+  handle.className = RESIZE_HANDLE;
+  handle.dataset['col'] = String(column);
+  handle.addEventListener('pointerdown', (event) => startColumnResize(view, handle, event));
+  return handle;
+}
+
+/** The cell of a table widget that holds the cell editor, and the `cellEdit` version its value was read at. */
+interface EditingCell {
+  row: number;
+  column: number;
+  version: number;
+}
+
+function sameEditing(a: EditingCell | null, b: EditingCell | null): boolean {
+  return a === b || (a !== null && b !== null && a.row === b.row && a.column === b.column && a.version === b.version);
+}
+
+function editingAt(editing: EditingCell | null, row: number, column: number): boolean {
+  return editing !== null && editing.row === row && editing.column === column;
+}
+
+/** DOM of one rendered piece of cell text. */
+function segmentNode(segment: Segment, docId: string): Node {
+  if ('br' in segment) return document.createElement('br');
+  if (!segment.cls) return document.createTextNode(segment.text);
+  const span = document.createElement('span');
+  span.className = segment.cls;
+  span.textContent = segment.text;
+  // Path and commit code: `md-path`/`md-commit` once the IDE said it exists (`codeLinksPlugin` updates it later).
+  if (segment.cls.split(' ').includes('md-code')) {
+    const path = codePath(segment.text);
+    const hash = path ? null : codeCommit(segment.text);
+    if (path) {
+      span.dataset['path'] = path;
+      if (pathExists(docId, path)) span.classList.add('md-path');
+    } else if (hash) {
+      span.dataset['commit'] = hash;
+      if (commitExists(docId, hash)) span.classList.add('md-commit');
+    }
+  }
+  return span;
+}
+
+/** Puts the rendered content of `cell` in `td`, before its hover buttons. */
+function fillCell(td: HTMLElement, cell: CellModel, docId: string): void {
+  const before = td.querySelector(`:scope > .${TABLE_BUTTON}`);
+  for (const segment of cell.segments) td.insertBefore(segmentNode(segment, docId), before);
+}
+
+/** Removes the content of `td` (its text or the cell editor), not its hover buttons. */
+function clearCell(td: HTMLElement): void {
+  for (let node = td.firstChild; node && !(node instanceof HTMLElement && node.classList.contains(TABLE_BUTTON)); node = td.firstChild) node.remove();
+}
+
+/** Width of the content box of `td`: the cell editor keeps the column width. */
+function contentWidth(td: HTMLElement): number {
+  const style = getComputedStyle(td);
+  return td.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+}
+
+/** The cell editor's field in `td`, instead of the cell content. */
+function putCellField(view: EditorView, td: HTMLElement, width: number): void {
+  clearCell(td);
+  td.insertBefore(cellField(view, width), td.firstChild);
+}
+
 class TableWidget extends WidgetType {
   constructor(
     readonly source: string,
     readonly model: TableModel,
     readonly html: boolean,
+    readonly editing: EditingCell | null,
+    /** Width of each column in px (`null` = not resized), or null when no column is resized. */
+    readonly widths: readonly (number | null)[] | null,
   ) {
     super();
   }
   override eq(other: TableWidget): boolean {
-    return other.source === this.source && other.html === this.html;
+    return other.source === this.source && other.html === this.html && sameEditing(other.editing, this.editing) && other.widths === this.widths;
   }
   override get estimatedHeight(): number {
     // Default theme: ~31.4 px per row + the wrapper padding.
@@ -327,11 +428,11 @@ class TableWidget extends WidgetType {
     const table = document.createElement('table');
     table.className = 'md-table';
     // The "+"/"×" glyphs come from CSS (::before), so a cell's text is only its content.
-    const button = (kind: string, index: number, title: string, place: string): HTMLButtonElement => {
+    const button = (kind: TableButtonKind, index: number, title: string, place: string): HTMLButtonElement => {
       const b = document.createElement('button');
       b.type = 'button';
       b.tabIndex = -1;
-      b.className = `${TABLE_BUTTON} md-table-${kind.startsWith('add') ? 'add' : 'remove'} md-table-${place}`;
+      b.className = `${TABLE_BUTTON} md-table-${buttonClass(kind)} md-table-${place}`;
       b.dataset['kind'] = kind;
       b.dataset['index'] = String(index);
       b.title = title;
@@ -348,36 +449,16 @@ class TableWidget extends WidgetType {
         td.dataset['pos'] = String(cell.pos);
         const align = model.aligns[c];
         if (align) td.style.textAlign = align;
-        for (const seg of cell.segments) {
-          if ('br' in seg) {
-            td.appendChild(document.createElement('br'));
-            continue;
-          }
-          if (!seg.cls) {
-            td.appendChild(document.createTextNode(seg.text));
-            continue;
-          }
-          const span = document.createElement('span');
-          span.className = seg.cls;
-          span.textContent = seg.text;
-          // Path and commit code: `md-path`/`md-commit` once the IDE said it exists (`codeLinksPlugin` updates it later).
-          if (seg.cls.split(' ').includes('md-code')) {
-            const path = codePath(seg.text);
-            const hash = path ? null : codeCommit(seg.text);
-            if (path) {
-              span.dataset['path'] = path;
-              if (pathExists(docId, path)) span.classList.add('md-path');
-            } else if (hash) {
-              span.dataset['commit'] = hash;
-              if (commitExists(docId, hash)) span.classList.add('md-commit');
-            }
-          }
-          td.appendChild(span);
-        }
+        const width = this.widths?.[c] ?? null;
+        if (width !== null) applyCellWidth(td, width);
+        if (editingAt(this.editing, r, c)) td.appendChild(cellField(view, 0));
+        else fillCell(td, cell, docId);
         if (r === 0) {
           td.appendChild(button('addColumn', c, 'Insert column', 'col-before'));
           if (c === columns - 1) td.appendChild(button('addColumn', columns, 'Insert column', 'col-after'));
           if (columns > 1) td.appendChild(button('removeColumn', c, 'Remove column', 'col-remove'));
+          td.appendChild(button('sort', c, 'Sort by column', 'col-sort'));
+          td.appendChild(resizeHandle(view, c));
         }
         if (c === 0) {
           if (r > 0) td.appendChild(button('addRow', r, 'Insert row', 'row-before'));
@@ -388,13 +469,65 @@ class TableWidget extends WidgetType {
       });
     });
     wrap.appendChild(table);
+    wrap.appendChild(button('source', 0, 'Edit source', 'top-right'));
     return wrap;
+  }
+  /*
+   * Same shape (rows, columns, alignments): the cells whose source changed get their new content,
+   * the positions are updated and the cell editor moves to the edited cell. The field value is read
+   * again only when a change that did not come from the field changed its range.
+   */
+  override updateDOM(dom: HTMLElement, view: EditorView, from: TableWidget): boolean {
+    const { model } = this;
+    const old = from.model;
+    if (from.html !== this.html || old.rows.length !== model.rows.length || old.columns !== model.columns || old.aligns.join() !== model.aligns.join()) return false;
+    const table = dom.querySelector('table');
+    if (!table) return false;
+    dom.dataset['length'] = String(this.source.length);
+    for (let r = 0; r < model.rows.length; r++) {
+      const cells = (model.rows[r] as RowModel).cells;
+      const oldCells = (old.rows[r] as RowModel).cells;
+      const tr = table.rows[r];
+      if (!tr) return false;
+      for (let c = 0; c < cells.length; c++) {
+        const td = tr.cells[c];
+        if (!td) return false;
+        this.updateCell(view, td, r, c, cells[c] as CellModel, from, oldCells[c] as CellModel);
+      }
+    }
+    if (from.widths !== this.widths) this.updateWidths(table, from);
+    return true;
+  }
+  /** The columns whose width changed get their new width. */
+  private updateWidths(table: HTMLTableElement, from: TableWidget): void {
+    for (let c = 0; c < this.model.columns; c++) {
+      const width = this.widths?.[c] ?? null;
+      if (width !== (from.widths?.[c] ?? null)) applyColumnWidth(table, c, width);
+    }
+  }
+  /** One cell in `updateDOM`: its position, then the cell editor, or the rendered text when its source changed. */
+  private updateCell(view: EditorView, td: HTMLElement, row: number, column: number, cell: CellModel, from: TableWidget, oldCell: CellModel): void {
+    if (cell.pos !== oldCell.pos) td.dataset['pos'] = String(cell.pos);
+    const editing = editingAt(this.editing, row, column);
+    const wasEditing = editingAt(from.editing, row, column);
+    if (editing && !wasEditing) {
+      putCellField(view, td, contentWidth(td));
+    } else if (editing) {
+      if (this.editing?.version !== from.editing?.version) resetCellField(view, td);
+    } else if (wasEditing || this.source.slice(cell.pos, cell.end) !== from.source.slice(oldCell.pos, oldCell.end)) {
+      clearCell(td);
+      fillCell(td, cell, view.state.facet(docIdFacet));
+    }
   }
   /*
    * Waiting for a double-click: the editor leaves a left click in the table to the browser, so the
    * cell text can be selected and copied and the table stays rendered. The "+"/"×" buttons still get it.
    */
   override ignoreEvent(event: Event): boolean {
+    // The cell editor's field handles its own events.
+    if (event.target instanceof Element && event.target.closest(`.${CELL_EDITOR}`)) return true;
+    // A resize handle handles its own pointer events.
+    if (event.target instanceof Element && event.target.closest(`.${RESIZE_HANDLE}`)) return true;
     // A selection in the rendered table: the browser copies what the user sees (HTML and tab-separated text).
     if (event.type === 'copy') return hasTableSelection();
     if (event.type !== 'mousedown' || (event as MouseEvent).button !== 0 || !(event.target instanceof HTMLElement)) return false;
@@ -1226,7 +1359,10 @@ function modelOf(state: EditorState, table: SyntaxNode, source: string): TableMo
 
 function tableWidget(state: EditorState, table: SyntaxNode): Decoration {
   const source = state.doc.sliceString(table.from, table.to);
-  return Decoration.replace({ widget: new TableWidget(source, modelOf(state, table, source), features.html), block: true });
+  const edit = state.field(cellEdit, false);
+  const editing = edit && edit.table === table.from ? { row: edit.row, column: edit.column, version: edit.version } : null;
+  const model = modelOf(state, table, source);
+  return Decoration.replace({ widget: new TableWidget(source, model, features.html, editing, widthsOf(state, table.from, model.columns)), block: true });
 }
 
 /** Longest paragraph that can be a draw.io reference. */
@@ -1303,6 +1439,8 @@ function buildTables(state: EditorState, windows: Win[]): DecorationSet {
   const done = new Set<number>();
   let nodes = 0;
   const tree = syntaxTree(state);
+  // The table with the cell editor stays rendered while the caret is in it.
+  const editedTable = state.field(cellEdit, false)?.table ?? -1;
   for (const w of windows) {
     tree.iterate({
       from: w.from,
@@ -1310,7 +1448,7 @@ function buildTables(state: EditorState, windows: Win[]): DecorationSet {
       enter: (ref) => {
         nodes++;
         if (ref.name === 'Table' || ref.name === 'BlockMath' || ref.name === 'FencedCode' || ref.name === 'HTMLBlock') {
-          if (!done.has(ref.from) && !touches(state, ref.from, ref.to)) {
+          if (!done.has(ref.from) && ((ref.name === 'Table' && ref.from === editedTable) || !touches(state, ref.from, ref.to))) {
             const deco = blockWidget(state, ref.node);
             if (deco) out.push(deco.range(ref.from, ref.to));
           }
@@ -1351,17 +1489,19 @@ export const tableField = StateField.define<TableState>({
   update(value, tr) {
     let win = value.win;
     let changed = false;
+    let widgetsChanged = false;
     for (const e of tr.effects) {
       if (e.is(setWindow)) {
         win = e.value;
         changed = true;
       }
       if (e.is(refresh)) changed = true;
+      if (e.is(openCellEdit) || e.is(closeCellEdit) || e.is(setColumnWidth)) widgetsChanged = true;
     }
     if (!changed && tr.docChanged) {
       win = { from: tr.changes.mapPos(win.from, -1), to: tr.changes.mapPos(win.to, 1) };
     }
-    if (changed || tr.docChanged || tr.selection || syntaxTree(tr.startState) !== syntaxTree(tr.state)) {
+    if (changed || widgetsChanged || tr.docChanged || tr.selection || syntaxTree(tr.startState) !== syntaxTree(tr.state)) {
       return { win, decos: buildTables(tr.state, windowsFor(tr.state, win)), gen: generation };
     }
     return value;
@@ -1405,6 +1545,446 @@ const windowPlugin = ViewPlugin.fromClass(
     }
   },
 );
+
+/* ---------- Cell editor: a text field in a rendered table cell that edits the cell source ---------- */
+
+/** The cell with the cell editor and the source range [from, to) its field edits (the cell content without its padding). */
+interface CellEditTarget {
+  /** Start of the table. */
+  table: number;
+  row: number;
+  column: number;
+  from: number;
+  to: number;
+}
+
+interface CellEdit extends CellEditTarget {
+  /** Increases when a change that does not come from the field changes [from, to): the field then shows the document again. */
+  version: number;
+}
+
+const openCellEdit = StateEffect.define<CellEditTarget>();
+const closeCellEdit = StateEffect.define<null>();
+/** A change typed in the cell editor. */
+const cellEditInput = Annotation.define<boolean>();
+
+/** The `Table` node around `pos`, or null. */
+function tableAt(state: EditorState, pos: number): SyntaxNode | null {
+  for (let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1); node; node = node.parent) if (node.name === 'Table') return node;
+  return null;
+}
+
+/**
+ * `edit` after the changes of `tr`; null when its table is gone or the cell is outside the table.
+ * A change that does not come from the field can move the cell (a row inserted above): its row and
+ * column are then read again at the mapped range.
+ */
+function mapCellEdit(edit: CellEdit, tr: Transaction): CellEdit | null {
+  const table = tableAt(tr.state, tr.changes.mapPos(edit.table, 1));
+  if (!table) return null;
+  const model = modelOf(tr.state, table, tr.state.doc.sliceString(table.from, table.to));
+  const from = tr.changes.mapPos(edit.from, -1);
+  const typed = tr.annotation(cellEditInput) === true;
+  if (!typed && (from < table.from || from > table.to)) return null;
+  const cell = typed ? { row: edit.row, column: edit.column } : cellAt(model, from - table.from);
+  if (cell.row >= model.rows.length || cell.column >= model.columns) return null;
+  const external = !typed && tr.changes.touchesRange(edit.from, edit.to) !== false;
+  return {
+    table: table.from,
+    row: cell.row,
+    column: cell.column,
+    from,
+    to: tr.changes.mapPos(edit.to, 1),
+    version: external ? edit.version + 1 : edit.version,
+  };
+}
+
+const cellEdit = StateField.define<CellEdit | null>({
+  create: () => null,
+  update(value, tr) {
+    let next = value && tr.docChanged ? mapCellEdit(value, tr) : value;
+    for (const e of tr.effects) {
+      if (e.is(openCellEdit)) next = { ...e.value, version: next?.version ?? 0 };
+      if (e.is(closeCellEdit)) next = null;
+    }
+    return next;
+  },
+});
+
+/* ---------- Column widths set with the pointer: page memory only, the document does not change ---------- */
+
+/**
+ * Widths of the columns of the table at `table` (its start); `null` = the column is not resized.
+ * `pending`: a column move sent to the IDE, applied to the widths once the table shows it.
+ */
+interface TableWidths {
+  table: number;
+  widths: readonly (number | null)[];
+  pending: PendingColumnMove | null;
+}
+
+interface ColumnWidth {
+  table: number;
+  columns: number;
+  column: number;
+  width: number;
+}
+
+/** A column move sent to the IDE: the cell texts (by row) and the source length of the table when it was sent. */
+interface PendingColumnMove {
+  column: number;
+  target: number;
+  cells: readonly (readonly string[])[];
+  length: number;
+}
+
+/** A column of the table at `table` sent to the IDE to move. */
+interface ColumnWidthMove extends PendingColumnMove {
+  table: number;
+}
+
+const setColumnWidth = StateEffect.define<ColumnWidth>();
+const moveColumnWidth = StateEffect.define<ColumnWidthMove>();
+
+/** Source text of the cells of `table` by row, without padding. */
+function cellTexts(state: EditorState, table: SyntaxNode): string[][] {
+  const model = modelOf(state, table, state.doc.sliceString(table.from, table.to));
+  const rows: string[][] = [];
+  for (const row of model.rows) {
+    const texts: string[] = [];
+    for (const cell of row.cells) texts.push(state.doc.sliceString(table.from + cell.pos, table.from + cell.end).trim());
+    rows.push(texts);
+  }
+  return rows;
+}
+
+/** `items` with the item at `column` moved to `target`. */
+function movedItems<T>(items: readonly T[], column: number, target: number): T[] {
+  const next = items.slice();
+  const moved = next.splice(column, 1);
+  next.splice(target, 0, ...moved);
+  return next;
+}
+
+function sameTexts(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/** True when every row of `table` is the one of `move` with its column moved. */
+function showsMove(state: EditorState, table: SyntaxNode, move: PendingColumnMove): boolean {
+  const rows = cellTexts(state, table);
+  if (rows.length !== move.cells.length) return false;
+  for (let r = 0; r < rows.length; r++) {
+    if (!sameTexts(rows[r] as string[], movedItems(move.cells[r] as readonly string[], move.column, move.target))) return false;
+  }
+  return true;
+}
+
+/**
+ * `entry` after the changes of `tr`, at the new table start; null when its table is gone. A change
+ * of a table with a pending move ends the move: the widths move only when its cells show it.
+ */
+function mapTableWidths(entry: TableWidths, tr: Transaction): TableWidths | null {
+  const table = tableAt(tr.state, tr.changes.mapPos(entry.table, 1));
+  if (!table) return null;
+  const { pending } = entry;
+  if (!pending || !tr.changes.touchesRange(entry.table, entry.table + pending.length)) return { table: table.from, widths: entry.widths, pending };
+  const widths = showsMove(tr.state, table, pending) ? movedItems(entry.widths, pending.column, pending.target) : entry.widths;
+  return { table: table.from, widths, pending: null };
+}
+
+/** The entries whose table is still there after the changes of `tr`. */
+function mapColumnWidths(value: readonly TableWidths[], tr: Transaction): TableWidths[] {
+  const next: TableWidths[] = [];
+  for (const entry of value) {
+    const mapped = mapTableWidths(entry, tr);
+    if (mapped) next.push(mapped);
+  }
+  return next;
+}
+
+function indexOfTable(value: readonly TableWidths[], table: number): number {
+  for (let i = 0; i < value.length; i++) if ((value[i] as TableWidths).table === table) return i;
+  return -1;
+}
+
+/** `value` with the entry of `table` replaced by `entry`, or with `entry` added. */
+function withEntry(value: readonly TableWidths[], index: number, entry: TableWidths): TableWidths[] {
+  const next = value.slice();
+  if (index < 0) next.push(entry);
+  else next[index] = entry;
+  return next;
+}
+
+/** `value` with the width of one column set; widths kept for another column count are dropped. */
+function withColumnWidth(value: readonly TableWidths[], change: ColumnWidth): TableWidths[] {
+  const index = indexOfTable(value, change.table);
+  const old = index < 0 ? null : (value[index] as TableWidths);
+  const kept = old !== null && old.widths.length === change.columns;
+  const widths = old && kept ? old.widths.slice() : new Array<number | null>(change.columns).fill(null);
+  widths[change.column] = change.width;
+  return withEntry(value, index, { table: change.table, widths, pending: old && kept ? old.pending : null });
+}
+
+/** `value` with `move` waiting for the IDE change of its table; it replaces an earlier one. */
+function withPendingMove(value: readonly TableWidths[], move: ColumnWidthMove): readonly TableWidths[] {
+  const index = indexOfTable(value, move.table);
+  if (index < 0) return value;
+  const pending = { column: move.column, target: move.target, cells: move.cells, length: move.length };
+  return withEntry(value, index, { table: move.table, widths: (value[index] as TableWidths).widths, pending });
+}
+
+const columnWidths = StateField.define<readonly TableWidths[]>({
+  create: () => [],
+  update(value, tr) {
+    let next = value.length > 0 && tr.docChanged ? mapColumnWidths(value, tr) : value;
+    for (const e of tr.effects) {
+      if (e.is(setColumnWidth)) next = withColumnWidth(next, e.value);
+      if (e.is(moveColumnWidth)) next = withPendingMove(next, e.value);
+    }
+    return next;
+  },
+});
+
+/** Column widths of the table at `table`; null when none is resized or the column count changed since. */
+function widthsOf(state: EditorState, table: number, columns: number): readonly (number | null)[] | null {
+  const value = state.field(columnWidths, false);
+  const index = value ? indexOfTable(value, table) : -1;
+  if (!value || index < 0) return null;
+  const widths = (value[index] as TableWidths).widths;
+  return widths.length === columns ? widths : null;
+}
+
+/** The page's command sender (`livePreview` argument), for keys handled inside a widget. */
+const pageCommand = Facet.define<(c: Command) => void, ((c: Command) => void) | null>({ combine: (values) => values[0] ?? null });
+
+const MAC = /Mac/.test(navigator.platform);
+
+/** Range math of the cell editor for one cell of a rendered table. */
+class CellEditor {
+  constructor(
+    readonly view: EditorView,
+    /** Start of the table. */
+    readonly table: number,
+    readonly row: number,
+    readonly column: number,
+  ) {}
+
+  /** The editor of the open cell editor, or null. */
+  static of(view: EditorView): CellEditor | null {
+    const edit = view.state.field(cellEdit, false);
+    return edit ? new CellEditor(view, edit.table, edit.row, edit.column) : null;
+  }
+
+  /** Opens the field in the cell, with the caret at the cell source; false when the table has no such cell. */
+  open(): boolean {
+    const { state } = this.view;
+    const node = tableAt(state, this.table);
+    if (!node || node.from !== this.table) return false;
+    const cell = modelOf(state, node, state.doc.sliceString(node.from, node.to)).rows[this.row]?.cells[this.column];
+    if (!cell) return false;
+    const content = this.content(this.table + cell.pos, this.table + cell.end);
+    this.view.dispatch({ selection: { anchor: this.table + cell.pos }, effects: openCellEdit.of(this.target(content.from, content.to)) });
+    return true;
+  }
+
+  /** Writes the field value into the cell: unescaped pipes escaped, a closing pipe never escaped. */
+  input(field: HTMLInputElement): void {
+    const edit = this.view.state.field(cellEdit, false);
+    if (!edit) return;
+    const text = escapedValue(field);
+    const beforePipe = this.view.state.doc.sliceString(edit.to, edit.to + 1) === '|';
+    if (edit.from === edit.to && beforePipe && text) {
+      // An empty cell with no space before its closing pipe: one space on each side of the text.
+      this.write(edit.from, edit.to, ` ${text} `, this.target(edit.from + 1, edit.from + 1 + text.length));
+      return;
+    }
+    this.write(edit.from, edit.to, beforePipe && endsWithEscape(text) ? `${text} ` : text, null);
+  }
+
+  /** Opens the field in the cell that `key` moves to; closes it when the key moves out of the table. */
+  move(key: CellMoveKey): void {
+    const { state } = this.view;
+    const node = tableAt(state, this.table);
+    const model = node ? modelOf(state, node, state.doc.sliceString(node.from, node.to)) : null;
+    const cell = model ? movedCell(model, this.row, this.column, key) : null;
+    if (cell && new CellEditor(this.view, this.table, cell.row, cell.column).open()) return;
+    closeFromField(this.view);
+  }
+
+  /** Closes the field; the caret goes out of the table, so the table stays rendered. */
+  close(): void {
+    const { state } = this.view;
+    const node = tableAt(state, this.table);
+    this.view.dispatch({ selection: { anchor: node ? this.caretOutside(node) : state.selection.main.head }, effects: closeCellEdit.of(null) });
+  }
+
+  /** Start of the line after the table; when the table ends the document, end of the line above it (document start when there is none). */
+  private caretOutside(table: SyntaxNode): number {
+    const { doc } = this.view.state;
+    const last = doc.lineAt(table.to);
+    if (last.number < doc.lines) return doc.line(last.number + 1).from;
+    const first = doc.lineAt(table.from);
+    return first.number > 1 ? doc.line(first.number - 1).to : 0;
+  }
+
+  /** [from, to) without its leading and trailing whitespace. */
+  private content(from: number, to: number): { from: number; to: number } {
+    const text = this.view.state.doc.sliceString(from, to);
+    const start = text.length - text.trimStart().length;
+    const end = text.trimEnd().length;
+    return end > start ? { from: from + start, to: from + end } : { from, to: from };
+  }
+
+  private target(from: number, to: number): CellEditTarget {
+    return { table: this.table, row: this.row, column: this.column, from, to };
+  }
+
+  /** One change of the cell content; `range` = the new content range when it is not the mapped one. */
+  private write(from: number, to: number, insert: string, range: CellEditTarget | null): void {
+    this.view.dispatch({
+      changes: { from, to, insert },
+      userEvent: 'input.type',
+      annotations: cellEditInput.of(true),
+      effects: range ? openCellEdit.of(range) : [],
+    });
+  }
+}
+
+/** The field value with its pipes escaped; when escaping added backslashes, the field shows them and the caret stays after the typed text. */
+function escapedValue(field: HTMLInputElement): string {
+  const value = field.value;
+  const text = escapeCellPipes(value);
+  if (text !== value) {
+    const caret = escapeCellPipes(value.slice(0, field.selectionEnd ?? value.length)).length;
+    field.value = text;
+    field.setSelectionRange(caret, caret);
+  }
+  return text;
+}
+
+/** Text of the open cell editor's range. */
+function cellEditText(view: EditorView): string {
+  const edit = view.state.field(cellEdit, false);
+  return edit ? view.state.doc.sliceString(edit.from, edit.to) : '';
+}
+
+/** The cell editor's text field, with the text of its range; focused once it is in the page, caret at the end. */
+function cellField(view: EditorView, width: number): HTMLInputElement {
+  const field = document.createElement('input');
+  field.type = 'text';
+  field.className = CELL_EDITOR;
+  field.value = cellEditText(view);
+  if (width > 0) field.style.width = `${width}px`;
+  field.addEventListener('input', () => CellEditor.of(view)?.input(field));
+  field.addEventListener('keydown', (event) => onCellFieldKey(view, event));
+  field.addEventListener('blur', () => setTimeout(() => closeWhenFocusLeft(view), 0));
+  queueMicrotask(() => focusField(field));
+  return field;
+}
+
+function focusField(field: HTMLInputElement): void {
+  if (!field.isConnected) return;
+  field.focus({ preventScroll: true });
+  field.setSelectionRange(field.value.length, field.value.length);
+}
+
+/** A change from outside the field changed its range: the field shows the document, caret kept where it can be. */
+function resetCellField(view: EditorView, td: HTMLElement): void {
+  const field = td.querySelector<HTMLInputElement>(`.${CELL_EDITOR}`);
+  if (!field) return;
+  const text = cellEditText(view);
+  const caret = Math.min(field.selectionEnd ?? text.length, text.length);
+  field.value = text;
+  field.setSelectionRange(caret, caret);
+}
+
+/** Keys that move the cell editor to another cell. */
+type CellMoveKey = 'next' | 'previous' | 'below' | 'above';
+
+interface CellPosition {
+  row: number;
+  column: number;
+}
+
+/** The cell that `key` moves to from (row, column): Tab order goes row by row; null past the table. */
+function movedCell(model: TableModel, row: number, column: number, key: CellMoveKey): CellPosition | null {
+  let next: CellPosition;
+  switch (key) {
+    case 'next':
+      next = column + 1 < model.columns ? { row, column: column + 1 } : { row: row + 1, column: 0 };
+      break;
+    case 'previous':
+      next = column > 0 ? { row, column: column - 1 } : { row: row - 1, column: model.columns - 1 };
+      break;
+    case 'below':
+      next = { row: row + 1, column };
+      break;
+    case 'above':
+      next = { row: row - 1, column };
+      break;
+  }
+  return next.row >= 0 && next.row < model.rows.length ? next : null;
+}
+
+/** The move of a key in the cell editor, or null: Tab, Shift+Tab, Enter, Down and Up without other modifiers. */
+function cellMoveKey(event: KeyboardEvent): CellMoveKey | null {
+  if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return null;
+  if (event.key === 'Tab') return event.shiftKey ? 'previous' : 'next';
+  if (event.shiftKey) return null;
+  if (event.key === 'Enter' || event.key === 'ArrowDown') return 'below';
+  if (event.key === 'ArrowUp') return 'above';
+  return null;
+}
+
+/** Closes the cell editor from a key in its field; the editor gets the focus back. */
+function closeFromField(view: EditorView): void {
+  CellEditor.of(view)?.close();
+  view.focus();
+  view.state.facet(endDoubleClickEdit)?.(view);
+}
+
+/** Keys in the cell editor: Escape closes it; Tab, Enter and arrows move it; undo and redo go to the IDE; no other key reaches the editor's keymaps. */
+function onCellFieldKey(view: EditorView, event: KeyboardEvent): void {
+  event.stopPropagation();
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    closeFromField(view);
+    return;
+  }
+  const move = cellMoveKey(event);
+  if (move) {
+    event.preventDefault();
+    CellEditor.of(view)?.move(move);
+    return;
+  }
+  const history = historyCommand(event);
+  if (!history) return;
+  event.preventDefault();
+  view.state.facet(pageCommand)?.({ name: history });
+}
+
+/** `undo` or `redo` for Mod-Z, Mod-Shift-Z and Mod-Y (the editor's undo keys); null for other keys. */
+function historyCommand(event: KeyboardEvent): 'undo' | 'redo' | null {
+  if (!(MAC ? event.metaKey : event.ctrlKey) || event.altKey) return null;
+  const key = event.key.toLowerCase();
+  if (key === 'y') return 'redo';
+  if (key === 'z') return event.shiftKey ? 'redo' : 'undo';
+  return null;
+}
+
+/** Focus left the editor (not only the window): the cell editor closes. */
+function closeWhenFocusLeft(view: EditorView): void {
+  if (document.hasFocus() && !view.dom.contains(document.activeElement)) CellEditor.of(view)?.close();
+}
+
+/** Opens the cell editor in the rendered table cell of a mouse event; false when there is none. */
+export function openCellAtEvent(view: EditorView, event: MouseEvent): boolean {
+  const hit = widgetCell(view, event.target);
+  return hit !== null && new CellEditor(view, hit.from, hit.row, hit.column).open();
+}
 
 interface TableHit {
   from: number;
@@ -1456,8 +2036,205 @@ export function posAtEvent(view: EditorView, event: MouseEvent): number | null {
 }
 
 /**
- * Clicks: check boxes toggle `[ ]`/`[x]`; table "+"/"×" buttons send `tableAction`; a click on a
- * table cell puts the caret at the cell's source (the table then shows its source); a click
+ * A click on a rendered table cell opens the cell editor in it. Read-only or waiting for a
+ * double-click: the caret goes to the cell source (the table then shows its source).
+ */
+function selectCell(view: EditorView, wrap: HTMLElement, target: Element): void {
+  const hit = widgetCell(view, target);
+  if (hit && !view.state.readOnly && !view.state.facet(awaitingDoubleClick) && new CellEditor(view, hit.from, hit.row, hit.column).open()) return;
+  view.dispatch({ selection: { anchor: hit ? hit.pos : view.posAtDOM(wrap) } });
+  view.focus();
+}
+
+/** Pointer distance (px) after which a press on a header cell becomes a column drag. */
+const DRAG_THRESHOLD = 5;
+const DROP_CLASS = 'md-table-drop';
+
+/**
+ * A press on a header cell of a rendered table. A release without movement is a cell click; a
+ * drag marks the header cell under the pointer and a drop on another header cell sends
+ * `moveColumn`. Escape, a lost pointer or a window blur cancels. The document does not change
+ * during the drag.
+ */
+class HeaderDrag {
+  private readonly column: number;
+  private readonly startX: number;
+  private readonly startY: number;
+  private dragging = false;
+  private drop: HTMLElement | null = null;
+
+  constructor(
+    private readonly view: EditorView,
+    private readonly command: (c: Command) => void,
+    private readonly wrap: HTMLElement,
+    private readonly header: HTMLElement,
+    event: MouseEvent,
+  ) {
+    this.column = Number(header.dataset['col']);
+    this.startX = event.clientX;
+    this.startY = event.clientY;
+  }
+
+  start(): void {
+    document.addEventListener('pointermove', this.move);
+    document.addEventListener('pointerup', this.release);
+    document.addEventListener('keydown', this.key, true);
+    document.addEventListener('pointercancel', this.cancel);
+    window.addEventListener('blur', this.cancel);
+  }
+
+  private readonly move = (event: PointerEvent): void => {
+    // Released outside the page (no `pointerup` came): the drag ends without a drop.
+    if (event.buttons === 0) {
+      this.stop();
+      return;
+    }
+    if (!this.dragging) {
+      if (Math.hypot(event.clientX - this.startX, event.clientY - this.startY) <= DRAG_THRESHOLD) return;
+      this.dragging = true;
+    }
+    this.mark(this.headerAt(event.target));
+  };
+
+  private readonly release = (event: PointerEvent): void => {
+    this.stop();
+    if (!this.dragging) {
+      if (this.header.isConnected) selectCell(this.view, this.wrap, this.header);
+      return;
+    }
+    const drop = this.headerAt(event.target);
+    if (!drop || !this.wrap.isConnected) return;
+    const target = Number(drop.dataset['col']);
+    if (target === this.column) return;
+    const from = this.view.posAtDOM(this.wrap);
+    const table = tableAt(this.view.state, from);
+    if (table) {
+      const move = { table: from, column: this.column, target, cells: cellTexts(this.view.state, table), length: table.to - table.from };
+      this.view.dispatch({ effects: moveColumnWidth.of(move) });
+    }
+    this.command(
+      tableActionFor(
+        { kind: 'moveColumn', index: target, column: this.column },
+        { from, to: from + Number(this.wrap.dataset['length']) },
+        Number(this.wrap.dataset['rows']),
+        Number(this.wrap.dataset['columns']),
+      ),
+    );
+  };
+
+  /** Pointer lost (cancelled, window left): the drag ends without a drop. */
+  private readonly cancel = (): void => {
+    this.stop();
+  };
+
+  private readonly key = (event: KeyboardEvent): void => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.stop();
+  };
+
+  /** The header cell of this table at `target` (not on a button), or null. */
+  private headerAt(target: EventTarget | null): HTMLElement | null {
+    if (!(target instanceof Element) || target.closest(`.${TABLE_BUTTON}`)) return null;
+    const header = target.closest<HTMLElement>('th');
+    return header && this.wrap.contains(header) ? header : null;
+  }
+
+  private mark(header: HTMLElement | null): void {
+    if (header === this.drop) return;
+    this.drop?.classList.remove(DROP_CLASS);
+    header?.classList.add(DROP_CLASS);
+    this.drop = header;
+  }
+
+  private stop(): void {
+    this.mark(null);
+    document.removeEventListener('pointermove', this.move);
+    document.removeEventListener('pointerup', this.release);
+    document.removeEventListener('keydown', this.key, true);
+    document.removeEventListener('pointercancel', this.cancel);
+    window.removeEventListener('blur', this.cancel);
+  }
+}
+
+/** Smallest width (px) of a column resized with the pointer. */
+const MIN_COLUMN_WIDTH = 24;
+
+/** A press on a resize handle of a writable table starts a column resize; read-only or waiting for a double-click: nothing. */
+function startColumnResize(view: EditorView, handle: HTMLElement, event: PointerEvent): void {
+  if (event.button !== 0 || view.state.readOnly || view.state.facet(awaitingDoubleClick)) return;
+  const header = handle.closest<HTMLElement>('th');
+  const table = handle.closest<HTMLTableElement>('table');
+  const wrap = handle.closest<HTMLElement>('.md-table-wrap');
+  if (!header || !table || !wrap) return;
+  event.preventDefault();
+  new ColumnResize(view, handle, header, table, wrap, event).start();
+}
+
+/**
+ * A drag on the resize handle of a header cell: the column cells get the width live (no
+ * transaction); the release stores it in `columnWidths`. A cancelled pointer restores the width.
+ */
+class ColumnResize {
+  private readonly column: number;
+  private readonly startX: number;
+  private readonly startWidth: number;
+  private readonly previous: number | null;
+  private width: number | null = null;
+
+  constructor(
+    private readonly view: EditorView,
+    private readonly handle: HTMLElement,
+    header: HTMLElement,
+    private readonly table: HTMLTableElement,
+    private readonly wrap: HTMLElement,
+    private readonly event: PointerEvent,
+  ) {
+    this.column = Number(handle.dataset['col']);
+    this.startX = event.clientX;
+    this.startWidth = header.getBoundingClientRect().width;
+    this.previous = header.classList.contains('md-table-resized') ? parseFloat(header.style.width) : null;
+  }
+
+  start(): void {
+    this.handle.setPointerCapture(this.event.pointerId);
+    this.handle.addEventListener('pointermove', this.move);
+    this.handle.addEventListener('pointerup', this.release);
+    this.handle.addEventListener('pointercancel', this.cancel);
+    // The handle left the page during the drag (widget rebuilt): no `pointerup` comes. After a `pointerup`, `stop` removed it.
+    this.handle.addEventListener('lostpointercapture', this.cancel);
+  }
+
+  private readonly move = (event: PointerEvent): void => {
+    this.width = Math.max(MIN_COLUMN_WIDTH, Math.round(this.startWidth + event.clientX - this.startX));
+    applyColumnWidth(this.table, this.column, this.width);
+  };
+
+  private readonly release = (): void => {
+    this.stop();
+    if (this.width === null || !this.wrap.isConnected) return;
+    const effect = setColumnWidth.of({ table: this.view.posAtDOM(this.wrap), columns: Number(this.wrap.dataset['columns']), column: this.column, width: this.width });
+    this.view.dispatch({ effects: effect });
+  };
+
+  private readonly cancel = (): void => {
+    this.stop();
+    applyColumnWidth(this.table, this.column, this.previous);
+  };
+
+  private stop(): void {
+    this.handle.removeEventListener('pointermove', this.move);
+    this.handle.removeEventListener('pointerup', this.release);
+    this.handle.removeEventListener('pointercancel', this.cancel);
+    this.handle.removeEventListener('lostpointercapture', this.cancel);
+  }
+}
+
+/**
+ * Clicks: check boxes toggle `[ ]`/`[x]`; table "+"/"×" buttons send `tableAction`; "Edit source"
+ * puts the caret at the table start; a click on a table cell opens the cell editor in it; a press on a
+ * header cell of a writable table can also drag the column onto another header cell; a click
  * on a formula, a diagram or an HTML block puts the caret at its start.
  * Ctrl/Cmd-clicks are left to the page handler (link / gotoSource).
  */
@@ -1472,6 +2249,8 @@ function clicks(command: (c: Command) => void): Extension {
         return true;
       }
       if (event.button !== 0 || event.ctrlKey || event.metaKey) return false;
+      const btn = target.closest<HTMLElement>(`.${TABLE_BUTTON}`);
+      const wrap = target.closest<HTMLElement>('.md-table-wrap');
       if (target.classList.contains('md-task')) {
         const pos = view.posAtDOM(target);
         const text = view.state.doc.sliceString(pos, pos + 3);
@@ -1480,13 +2259,16 @@ function clicks(command: (c: Command) => void): Extension {
         event.preventDefault();
         return true;
       }
-      const btn = target.closest<HTMLElement>(`.${TABLE_BUTTON}`);
-      const wrap = target.closest<HTMLElement>('.md-table-wrap');
       if (btn && wrap) {
         event.preventDefault();
         if (view.state.readOnly) return true;
         const from = view.posAtDOM(wrap);
-        const kind = btn.dataset['kind'] as 'addRow' | 'addColumn' | 'removeRow' | 'removeColumn';
+        const kind = btn.dataset['kind'] as TableButtonKind;
+        if (kind === 'source') {
+          view.dispatch({ selection: { anchor: from } });
+          view.focus();
+          return true;
+        }
         command(
           tableActionFor(
             { kind, index: Number(btn.dataset['index']) },
@@ -1498,10 +2280,13 @@ function clicks(command: (c: Command) => void): Extension {
         return true;
       }
       if (wrap) {
-        const hit = widgetCell(view, target);
-        view.dispatch({ selection: { anchor: hit ? hit.pos : view.posAtDOM(wrap) } });
-        view.focus();
         event.preventDefault();
+        const header = target.closest<HTMLElement>('th');
+        if (header && !view.state.readOnly && !view.state.facet(awaitingDoubleClick)) {
+          new HeaderDrag(view, command, wrap, header, event).start();
+          return true;
+        }
+        selectCell(view, wrap, target);
         return true;
       }
       // A rendered formula, diagram or HTML block: the caret goes to its start (the block then shows its source).
@@ -1516,6 +2301,26 @@ function clicks(command: (c: Command) => void): Extension {
     },
   });
 }
+
+/** A pointer down anywhere but in the cell editor or on a table cell closes the cell editor (a cell press moves it). */
+function closeOnPointerDown(view: EditorView, target: EventTarget | null): void {
+  if (!view.state.field(cellEdit, false)) return;
+  if (target instanceof Element && (target.closest(`.${CELL_EDITOR}`) || (target.closest('.md-table-wrap [data-row]') && !target.closest(`.${TABLE_BUTTON}`)))) return;
+  CellEditor.of(view)?.close();
+}
+
+/** Watches pointer downs in the whole page (margins and the scroller included) for the cell editor. */
+const cellEditCloser = ViewPlugin.fromClass(
+  class {
+    constructor(readonly view: EditorView) {
+      document.addEventListener('pointerdown', this.down, true);
+    }
+    private readonly down = (event: PointerEvent): void => closeOnPointerDown(this.view, event.target);
+    destroy(): void {
+      document.removeEventListener('pointerdown', this.down, true);
+    }
+  },
+);
 
 function hasEffect(u: ViewUpdate, type: StateEffectType<null>): boolean {
   return u.transactions.some((tr) => tr.effects.some((e) => e.is(type)));
@@ -1544,5 +2349,5 @@ const codeLinksPlugin = ViewPlugin.fromClass(
 );
 
 export function livePreview(command: (c: Command) => void): Extension {
-  return [inlinePlugin, tableField, windowPlugin, codeLinksPlugin, clicks(command)];
+  return [cellEdit, columnWidths, pageCommand.of(command), cellEditCloser, inlinePlugin, tableField, windowPlugin, codeLinksPlugin, clicks(command)];
 }

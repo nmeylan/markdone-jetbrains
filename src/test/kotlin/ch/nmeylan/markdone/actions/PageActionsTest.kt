@@ -130,7 +130,7 @@ class PageActionsTest : BasePlatformTestCase() {
         )
         val table = com.intellij.openapi.actionSystem.ActionManager.getInstance().getAction("markdone.EditContextMenu.Table") as PageTableGroup
         val tableIds = table.childActionsOrStubs.mapNotNull { com.intellij.openapi.actionSystem.ActionManager.getInstance().getId(it) }
-        assertEquals(11, tableIds.size)
+        assertEquals(13, tableIds.size)
         assertTrue(tableIds.all { com.intellij.openapi.actionSystem.ActionManager.getInstance().getAction(it) is PageTableAction })
     }
 
@@ -168,5 +168,12 @@ class PageActionsTest : BasePlatformTestCase() {
         val reformat = manager.getAction("ch.nmeylan.markdone.TableReformat")
         reformat.actionPerformed(tableEvent(reformat, table))
         assertEquals("| A   |   B |\n| --- | --: |\n| 1   |   2 |", document.text)
+
+        for (id in listOf("ch.nmeylan.markdone.TableSortAscending", "ch.nmeylan.markdone.TableSortDescending")) {
+            val sort = manager.getAction(id)
+            val sortEvent = tableEvent(sort, table)
+            sort.update(sortEvent)
+            assertTrue(id, sortEvent.presentation.isVisible && sortEvent.presentation.isEnabled)
+        }
     }
 }

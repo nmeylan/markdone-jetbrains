@@ -1,5 +1,6 @@
 package ch.nmeylan.markdone.actions
 
+import java.math.BigDecimal
 import java.text.BreakIterator
 
 /**
@@ -23,6 +24,12 @@ import java.text.BreakIterator
  *   (see [addNeededPipes]), or one column is left, the missing outer pipe is added to all rows.
  * - [Action.REFORMAT] pads every cell to its column width (by [displayWidth]) and aligns it as the
  *   column alignment says; it keeps the leading/trailing pipe style of the header row.
+ * - Sorting reorders the body rows by the trimmed text of one column and changes no line. Ascending
+ *   order: numbers (by value) < text (case-insensitive) < empty cells; descending reverses the order
+ *   of the non-empty cells, empty cells stay last. Rows with equal keys keep their source order.
+ *   [Action.SORT_TOGGLE] sorts descending when the body is already ascending, else ascending.
+ * - [Action.MOVE_COLUMN] moves a column, alignment cell and padding included, to the target index.
+ *   Short rows get the missing cells first; cells after the header's columns stay at the end.
  */
 object TableEdit {
 
@@ -31,7 +38,9 @@ object TableEdit {
         INSERT_COLUMN_LEFT("insertColumnLeft"), INSERT_COLUMN_RIGHT("insertColumnRight"),
         REMOVE_ROW("removeRow"), REMOVE_COLUMN("removeColumn"),
         ALIGN_LEFT("alignLeft"), ALIGN_CENTER("alignCenter"), ALIGN_RIGHT("alignRight"), ALIGN_NONE("alignNone"),
-        REFORMAT("reformat");
+        REFORMAT("reformat"),
+        SORT_ASCENDING("sortAscending"), SORT_DESCENDING("sortDescending"), SORT_TOGGLE("sortToggle"),
+        MOVE_COLUMN("moveColumn");
 
         companion object {
             fun of(id: String): Action? = entries.firstOrNull { it.id == id }
@@ -76,6 +85,15 @@ object TableEdit {
     }
 
     private val DELIMITER_CELL = Regex(":?-+:?")
+
+    private val NUMBER = Regex("""-?\d+(\.\d+)?""")
+
+    private const val NUMERIC_KEY = 0
+    private const val TEXT_KEY = 1
+    private const val EMPTY_KEY = 2
+
+    /** A body line and its sort key: [group] is [NUMERIC_KEY], [TEXT_KEY] or [EMPTY_KEY]. */
+    private class SortLine(val line: String, val group: Int, val number: BigDecimal?, val text: String)
 
     /** Container prefix of the first table line: indentation, blockquote markers and list markers. */
     private val FIRST_LINE_PREFIX = Regex("""(?:[ \t]*(?:>|[-+*][ \t]|\d{1,9}[.)][ \t]))*[ \t]*""")
@@ -151,15 +169,16 @@ object TableEdit {
 
     /**
      * The edits for [action] on the cell ([row], [column]) of the table at [from]..[to] in [text].
+     * [target] is the new column index for [Action.MOVE_COLUMN]; other actions ignore it.
      * `null` when the range is not a table, the cell is outside it, or the action is refused
      * (see the class rules). An empty list means nothing to change.
      */
-    fun edits(text: CharSequence, from: Int, to: Int, action: Action, row: Int, column: Int): List<Edit>? =
-        parse(text, from, to)?.let { edits(it, action, row, column) }
+    fun edits(text: CharSequence, from: Int, to: Int, action: Action, row: Int, column: Int, target: Int = -1): List<Edit>? =
+        parse(text, from, to)?.let { edits(it, action, row, column, target) }
 
     /** The edits for [action] on the cell ([row], [column]) of the parsed [table]; see [edits]. */
-    fun edits(table: Table, action: Action, row: Int, column: Int): List<Edit>? {
-        if (!isAllowed(table, action, row, column)) return null
+    fun edits(table: Table, action: Action, row: Int, column: Int, target: Int = -1): List<Edit>? {
+        if (!isAllowed(table, action, row, column, target)) return null
         return when (action) {
             Action.INSERT_ROW_ABOVE -> insertRow(table, table.lineOf(row), before = true)
             Action.INSERT_ROW_BELOW -> insertRow(table, if (row == 0) 1 else table.lineOf(row), before = false)
@@ -172,6 +191,10 @@ object TableEdit {
             Action.ALIGN_RIGHT -> lineEdits(table, align(table, column, Align.RIGHT))
             Action.ALIGN_NONE -> lineEdits(table, align(table, column, Align.NONE))
             Action.REFORMAT -> lineEdits(table, reformat(table))
+            Action.SORT_ASCENDING -> sortRows(table, column, Action.SORT_ASCENDING)
+            Action.SORT_DESCENDING -> sortRows(table, column, Action.SORT_DESCENDING)
+            Action.SORT_TOGGLE -> sortRows(table, column, Action.SORT_TOGGLE)
+            Action.MOVE_COLUMN -> lineEdits(table, moveColumn(table, column, target))
         }
     }
 
@@ -179,12 +202,13 @@ object TableEdit {
      * Whether [edits] gives edits (not `null`) for [action] on the cell ([row], [column]) of [table],
      * without computing them. [Action.REFORMAT] needs only the table.
      */
-    fun isAllowed(table: Table, action: Action, row: Int, column: Int): Boolean {
+    fun isAllowed(table: Table, action: Action, row: Int, column: Int, target: Int = -1): Boolean {
         if (action == Action.REFORMAT) return true
         if (row !in 0 until table.rowCount || column !in 0 until table.columns) return false
         return when (action) {
             Action.INSERT_ROW_ABOVE, Action.REMOVE_ROW -> row != 0
             Action.REMOVE_COLUMN -> table.columns != 1
+            Action.MOVE_COLUMN -> target in 0 until table.columns && target != column
             else -> true
         }
     }
@@ -304,6 +328,85 @@ object TableEdit {
             val line = prefix + (if (lead) "| " else "") + cells.joinToString(" | ") + (if (trail) " |" else "")
             if (trail) line else line.trimEnd()
         }
+    }
+
+    /** [action] is one of the sort actions; empty list when fewer than 2 body rows. */
+    private fun sortRows(table: Table, column: Int, action: Action): List<Edit> {
+        if (table.rows.size < 4) return emptyList()
+        val body = ArrayList<SortLine>(table.rows.size - 2)
+        for (i in 2 until table.rows.size) body += sortLine(table.lines[i], table.rows[i], column)
+        val descending = when (action) {
+            Action.SORT_DESCENDING -> true
+            Action.SORT_TOGGLE -> isAscending(body)
+            else -> false
+        }
+        val sorted = if (descending) body.sortedWith(Comparator(::compareDescending)) else body.sortedWith(Comparator(::compareAscending))
+        val newLines = ArrayList<String>(table.lines.size)
+        newLines += table.lines[0]
+        newLines += table.lines[1]
+        for (line in sorted) newLines += line.line
+        return lineEdits(table, newLines)
+    }
+
+    private fun sortLine(line: String, row: Row, column: Int): SortLine {
+        val key = if (column < row.cells.size) row.cells[column].trim() else ""
+        if (key.isEmpty()) return SortLine(line, EMPTY_KEY, null, key)
+        if (NUMBER.matches(key)) return SortLine(line, NUMERIC_KEY, BigDecimal(key), key)
+        return SortLine(line, TEXT_KEY, null, key)
+    }
+
+    private fun isAscending(body: List<SortLine>): Boolean {
+        for (i in 1 until body.size) if (compareAscending(body[i - 1], body[i]) > 0) return false
+        return true
+    }
+
+    private fun compareAscending(a: SortLine, b: SortLine): Int {
+        if (a.group != b.group) return a.group.compareTo(b.group)
+        return when (a.group) {
+            NUMERIC_KEY -> a.number!!.compareTo(b.number!!)
+            TEXT_KEY -> String.CASE_INSENSITIVE_ORDER.compare(a.text, b.text)
+            else -> 0
+        }
+    }
+
+    /** The ascending order reversed for non-empty keys; empty keys stay last. */
+    private fun compareDescending(a: SortLine, b: SortLine): Int {
+        val aEmpty = a.group == EMPTY_KEY
+        val bEmpty = b.group == EMPTY_KEY
+        if (aEmpty || bEmpty) return aEmpty.compareTo(bEmpty)
+        return compareAscending(b, a)
+    }
+
+    private fun moveColumn(table: Table, column: Int, target: Int): List<String> {
+        val rows = copyRows(table)
+        val needed = maxOf(column, target) + 1
+        for (row in rows) {
+            while (row.cells.size < needed) appendCell(row)
+            moveCell(row, column, target)
+        }
+        addNeededPipes(rows)
+        return rows.map { it.render() }
+    }
+
+    /** Appends an empty cell to [row], as [insertColumn] does at the end of a row. */
+    private fun appendCell(row: Row) {
+        val cells = row.cells
+        val noTrail = !row.trailingPipe
+        if (noTrail && !cells.last().endsWithSpace()) cells[cells.lastIndex] = cells.last() + " "
+        cells += newCell("", false, noTrail)
+    }
+
+    /** Moves cell [column] to [target]; a cell that leaves or reaches an edge without a pipe gets or loses its outer space. */
+    private fun moveCell(row: Row, column: Int, target: Int) {
+        val cells = row.cells
+        val last = cells.lastIndex
+        val fixLead = !row.leadingPipe && (column == 0 || target == 0)
+        val fixTrail = !row.trailingPipe && (column == last || target == last)
+        if (fixLead && !cells[0].startsWithSpace()) cells[0] = " " + cells[0]
+        if (fixTrail && !cells[last].endsWithSpace()) cells[last] = cells[last] + " "
+        cells.add(target, cells.removeAt(column))
+        if (fixLead) cells[0] = cells[0].trimStart()
+        if (fixTrail) cells[last] = cells[last].trimEnd()
     }
 
     private fun pad(s: String, width: Int, align: Align): String {

@@ -449,8 +449,46 @@
     padding: 4px 10px;
   }
   .md-table th {
+    /* Room for the sort button, so it never covers the header text. */
+    padding-right: 28px;
     font-weight: 600;
     background: var(--md-table-header-bg);
+  }
+  /* Drop target header cell while a column is dragged by its header. */
+  .md-table th.md-table-drop {
+    outline: 2px solid var(--md-control-bg);
+    outline-offset: -2px;
+  }
+  /* Resize handle on the right border of a header cell, right of the sort button. */
+  .md-table-resize {
+    position: absolute;
+    z-index: 3;
+    top: 0;
+    right: -3px;
+    bottom: 0;
+    width: 6px;
+    cursor: col-resize;
+    touch-action: none;
+  }
+  .md-table-resize:hover {
+    background: var(--md-control-bg);
+  }
+  /* Column resized with the pointer: its text wraps anywhere, so the column can be narrower than the text. */
+  .md-table-resized {
+    overflow-wrap: anywhere;
+  }
+  /* Text field of the cell editor: in place of the cell text, same font and alignment. */
+  .md-table-cell-editor {
+    box-sizing: border-box;
+    min-width: 4em;
+    margin: 0;
+    padding: 0;
+    border: none;
+    outline: 1px solid var(--md-control-bg);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: inherit;
   }
 
   /* Math (KaTeX), Mermaid diagrams, code highlighting. */
@@ -713,7 +751,7 @@
     cursor: pointer;
   }
 
-  /* Table hover buttons (insert/remove row/column), shown while the pointer is over the table. */
+  /* Table hover buttons (insert/remove row/column, sort, edit source), shown while the pointer is over the table. */
   .md-table-btn {
     position: absolute;
     z-index: 2;
@@ -746,6 +784,12 @@
   .md-table-remove {
     background: var(--md-control-remove-bg);
   }
+  .md-table-sort::before {
+    content: '⇅';
+  }
+  .md-table-source::before {
+    content: '✎';
+  }
   .md-table-col-before {
     left: -9px;
     top: -20px;
@@ -757,6 +801,10 @@
   .md-table-col-remove {
     left: calc(50% - 9px);
     top: -20px;
+  }
+  .md-table-col-sort {
+    right: 5px;
+    top: calc(50% - 9px);
   }
   .md-table-row-before {
     left: -22px;
@@ -770,8 +818,14 @@
     right: -24px;
     top: calc(50% - 9px);
   }
+  /* "Edit source": right of the header row. */
+  .md-table-top-right {
+    right: 4px;
+    top: 24px;
+  }
   /* Read-only document: no table controls. */
-  .cm-content[contenteditable='false'] .md-table-btn {
+  .cm-content[contenteditable='false'] .md-table-btn,
+  .cm-content[contenteditable='false'] .md-table-resize {
     display: none;
   }
 }

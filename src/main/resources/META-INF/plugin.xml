@@ -128,6 +128,11 @@
                 <separator/>
                 <action id="ch.nmeylan.markdone.TableReformat" class="ch.nmeylan.markdone.actions.TableReformatAction"
                         text="Reformat Table" description="Pad the cells to the column widths"/>
+                <separator/>
+                <action id="ch.nmeylan.markdone.TableSortAscending" class="ch.nmeylan.markdone.actions.TableSortAscendingAction"
+                        text="Sort Ascending" description="Sort the body rows by this column, ascending"/>
+                <action id="ch.nmeylan.markdone.TableSortDescending" class="ch.nmeylan.markdone.actions.TableSortDescendingAction"
+                        text="Sort Descending" description="Sort the body rows by this column, descending"/>
             </group>
         </group>
     </actions>

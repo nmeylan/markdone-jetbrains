@@ -169,6 +169,10 @@ markers are visible (class `md-marker`); on other lines they are hidden or repla
 | `.md-list-number` | Inline | Number of an ordered list item (`1.`, `2)`) |
 | `.md-task` | Widget | Task check box (`<input type="checkbox">`) |
 | `.md-table` | Widget | Rendered table (`<table>` with `th`/`td`), inside `.md-table-wrap` |
+| `.md-table-cell-editor` | Widget | Text field (`<input>`) in a rendered table cell while the cell is edited; it holds the cell's Markdown source |
+| `.md-table-drop` | Widget | Header cell that is the drop target while a column is moved by dragging its header |
+| `.md-table-resize` | Widget | Resize handle on the right border of a header cell (`data-col` = its column); a drag on it changes the column width until the document is reloaded |
+| `.md-table-resized` | Widget | Cell of a column resized with the pointer (inline `width`, `min-width` and `max-width`) |
 | `.md-table-src` | Line | Table source lines (caret inside the table) |
 | `.md-img` | Widget | Image (`<img>`), or the placeholder of an image that is not loaded (also `.md-img-placeholder`) |
 | `.md-frontmatter` | Line | Front matter lines |

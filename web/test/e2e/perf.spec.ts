@@ -58,12 +58,7 @@ interface Typing {
   longTasks: number;
 }
 
-/*
- * 50 keystrokes at the caret:
- * - processing: keydown (event.timeStamp, capture listener) -> view update with the doc change
- *   done (DOM updated);
- * - toFrame: keydown -> next requestAnimationFrame callback.
- */
+/** 50 keystrokes at the caret, placed at the paragraph end after `at` (`keystrokes`). */
 async function typing(page: Page, text: string, at: number, ready?: () => Promise<void>): Promise<Typing> {
   await gotoHarness(page);
   await openDoc(page, 't', text);
@@ -80,6 +75,16 @@ async function typing(page: Page, text: string, at: number, ready?: () => Promis
   // Heavy blocks: the widgets around the caret are rendered before typing starts.
   await ready?.();
   await page.evaluate(() => window.__harness.forceViewport());
+  return keystrokes(page, 50);
+}
+
+/*
+ * `count` keystrokes into the focused element of document `t`:
+ * - processing: keydown (event.timeStamp, capture listener) -> view update with the doc change
+ *   done (DOM updated);
+ * - toFrame: keydown -> next requestAnimationFrame callback.
+ */
+async function keystrokes(page: Page, count: number): Promise<Typing> {
   await page.evaluate(() => {
     window.__harness.recordViewUpdates();
     const w = window as unknown as { __keys: { t0: number; frame?: number }[]; __long: number[] };
@@ -98,7 +103,7 @@ async function typing(page: Page, text: string, at: number, ready?: () => Promis
       true,
     );
   });
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < count; i++) {
     await page.keyboard.press(i % 10 === 9 ? 'Space' : 'KeyA');
     await frames(page, 2);
   }
@@ -107,7 +112,7 @@ async function typing(page: Page, text: string, at: number, ready?: () => Promis
     updates: (window as unknown as { __viewUpdates: number[] }).__viewUpdates,
     long: (window as unknown as { __long: number[] }).__long,
   }));
-  expect(keys).toHaveLength(50);
+  expect(keys).toHaveLength(count);
   const processing = keys.map((k, i) => {
     const next = keys[i + 1]?.t0 ?? Number.POSITIVE_INFINITY;
     const update = updates.find((t) => t >= k.t0 && t < next);
@@ -137,6 +142,33 @@ test('typing latency: medium.md (5 000 lines, middle) and huge.md (end)', async 
     webTypingMedianMediumMs: m.toFrame.median,
     webTypingLongTasksHugeEnd: h.longTasks,
   });
+});
+
+/** Row `r` of the 6-column benchmark table. */
+function benchmarkRow(r: number): string {
+  return `| ${Array.from({ length: 6 }, (_, c) => `cell ${r}.${c}`).join(' | ')} |\n`;
+}
+
+// Typing in the cell editor of a 200-row x 6-column table in the middle of medium.md: the table widget is updated in place.
+test('typing latency: table cell editor (200 x 6 table in medium.md)', async ({ page, guard }) => {
+  void guard;
+  test.setTimeout(120_000);
+  const medium = readCorpus('medium.md');
+  const middle = medium.indexOf('\n\n', Math.floor(medium.length / 2)) + 2;
+  const table = `| ${Array.from({ length: 6 }, (_, c) => `Head ${c}`).join(' | ')} |\n${'|---'.repeat(6)}|\n${Array.from({ length: 200 }, (_, r) => benchmarkRow(r)).join('')}\n`;
+  const text = medium.slice(0, middle) + table + medium.slice(middle);
+  await gotoHarness(page);
+  await openDoc(page, 't', text);
+  await page.evaluate((p) => window.__harness.scrollTo(p), middle + Math.floor(table.length / 2));
+  await frames(page, 2);
+  await page.evaluate(() => window.__harness.forceViewport());
+  const cell = page.locator('.md-table td', { hasText: 'cell 100.2' });
+  await cell.click();
+  await expect(page.locator('.md-table-cell-editor')).toBeFocused();
+  const t = await keystrokes(page, 30);
+  await expect(page.locator('.md-table-cell-editor')).toHaveValue('cell 100.2aaaaaaaaa aaaaaaaaa aaaaaaaaa ');
+  console.log(`typing in a table cell ${JSON.stringify(t)}`);
+  mergeReport('perf.json', { tableCellKeystrokeProcessingMs: t.processing.p95, tableCellKeystrokeToFrameMs: t.toFrame.p95 });
 });
 
 // Windowed parse: the budget keys above type at the end of huge.md; start and middle are reported too.

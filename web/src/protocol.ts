@@ -1,4 +1,4 @@
-// IDE <-> page messages, protocol version 2.10 (protocol/PROTOCOL.md).
+// IDE <-> page messages, protocol version 2.11 (protocol/PROTOCOL.md).
 import { MAX_PATTERN_LENGTH } from './drawio-ref';
 import { MAX_PATHS, MAX_PATH_LENGTH } from './paths';
 
@@ -74,7 +74,7 @@ export type PageMessage =
       table?: { from: number; to: number; row: number; column: number };
       tableSelection?: true;
     }
-  | { type: 'command'; docId: string; name: 'tableAction'; action: TableAction; from: number; to: number; row: number; column: number }
+  | { type: 'command'; docId: string; name: 'tableAction'; action: TableAction; from: number; to: number; row: number; column: number; target?: number }
   | { type: 'command'; docId: string; name: 'gotoSource'; pos: number }
   | { type: 'command'; docId: string; name: 'pathsExist'; paths: string[] }
   | { type: 'command'; docId: string; name: 'commitsExist'; hashes: string[] };
@@ -90,7 +90,11 @@ export type TableAction =
   | 'alignCenter'
   | 'alignRight'
   | 'alignNone'
-  | 'reformat';
+  | 'reformat'
+  | 'sortAscending'
+  | 'sortDescending'
+  | 'sortToggle'
+  | 'moveColumn';
 
 type CommandMessage = Extract<PageMessage, { type: 'command' }>;
 /** A `command` without `type` and `docId` (the controller adds the active document). */

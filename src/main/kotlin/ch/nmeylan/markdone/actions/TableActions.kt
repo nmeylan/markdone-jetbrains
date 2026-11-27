@@ -20,11 +20,11 @@ object TableActions {
     /**
      * Runs [action] on [cell] as one write command (one undo step); the `DocumentEvent`s reach the page
      * as `change`. Returns `false` and logs when the range is not a table in the current text, the cell is
-     * outside it, the action is refused, or the document is read-only.
+     * outside it, the action is refused, or the document is read-only. [target]: see [TableEdit.edits].
      */
-    fun perform(project: Project?, document: Document, cell: TableCell, action: Action): Boolean {
+    fun perform(project: Project?, document: Document, cell: TableCell, action: Action, target: Int = -1): Boolean {
         if (!document.isWritable) return false
-        val edits = TableEdit.edits(document.immutableCharSequence, cell.from, cell.to, action, cell.row, cell.column)
+        val edits = TableEdit.edits(document.immutableCharSequence, cell.from, cell.to, action, cell.row, cell.column, target)
         if (edits == null) {
             LOG.info("Table action '${action.id}' ignored: no table at ${cell.from}..${cell.to}, or cell ${cell.row}/${cell.column} refused")
             return false
@@ -107,3 +107,5 @@ class TableAlignCenterAction : PageTableAction(Action.ALIGN_CENTER)
 class TableAlignRightAction : PageTableAction(Action.ALIGN_RIGHT)
 class TableAlignNoneAction : PageTableAction(Action.ALIGN_NONE)
 class TableReformatAction : PageTableAction(Action.REFORMAT)
+class TableSortAscendingAction : PageTableAction(Action.SORT_ASCENDING)
+class TableSortDescendingAction : PageTableAction(Action.SORT_DESCENDING)
