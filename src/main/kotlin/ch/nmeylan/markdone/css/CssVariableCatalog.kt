@@ -35,7 +35,7 @@ class SliderRange(
             return null
         }
         val number = trimmed.substring(prefix.length, trimmed.length - suffix.length).toDoubleOrNull() ?: return null
-        if (number < minimum || number > maximum) return null
+        if (number.isNaN() || number < minimum || number > maximum) return null
         return number
     }
 
