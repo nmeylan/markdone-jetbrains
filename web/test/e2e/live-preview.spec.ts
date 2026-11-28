@@ -188,10 +188,14 @@ test('table header drag: a drop on another header sends moveColumn; a press with
   await page.mouse.move(a.x, a.y);
   await page.mouse.down();
   await page.mouse.move(b.x, b.y, { steps: 5 });
-  await expect(page.locator('.md-table th.md-table-drop')).toHaveText('B');
+  // Feedback: column A fades, a line after column B shows where A goes, grabbing cursor.
+  await expect(page.locator('.md-table .md-table-dragged')).toHaveText(['A', '1', '3']);
+  await expect(page.locator('.md-table .md-table-drop-after')).toHaveCount(3);
+  await expect(page.locator('.md-table th.md-table-drop-after')).toHaveText('B');
+  expect(await page.locator('.md-table th', { hasText: 'B' }).evaluate((e) => getComputedStyle(e).cursor)).toBe('grabbing');
   await page.mouse.up();
   await frames(page, 2);
-  await expect(page.locator('.md-table-drop')).toHaveCount(0);
+  await expect(page.locator('.md-table-dragged, .md-table-drop-before, .md-table-drop-after, .md-table-dragging')).toHaveCount(0);
   expect(await sent(page, 'command')).toEqual([
     { type: 'command', docId: 'd1', name: 'tableAction', action: 'moveColumn', from: T_FROM, to: T_TO, row: 0, column: 0, target: 1 },
   ]);
@@ -379,13 +383,16 @@ test('column resize: a drag on the header border sets the width in the page only
   await openHarness(page, TABLE_DOC);
   await caret(page, 0);
   const [start = 0] = await columnWidths(page, 0);
+  // The handle under the pointer highlights the right border of its column.
+  await page.locator('.md-table-resize[data-col="0"]').hover();
+  await expect(page.locator('.md-table .md-table-resize-column')).toHaveText(['A', '1', '3']);
   await dragResize(page, 0, 150);
   await frames(page, 2);
   const dragged = await columnWidths(page, 0);
   expect(dragged).toHaveLength(3);
   for (const width of dragged) expect(Math.abs(width - (start + 150))).toBeLessThanOrEqual(2);
   await expect(page.locator('.md-table-cell-editor')).toHaveCount(0);
-  await expect(page.locator('.md-table-drop')).toHaveCount(0);
+  await expect(page.locator('.md-table-dragged')).toHaveCount(0);
   expect(await sent(page, 'command')).toEqual([]);
   expect(await page.evaluate(() => window.markdone?.__debug.docChanges('d1'))).toBe(0);
   // Typing in a cell of the column updates the widget: the width stays.

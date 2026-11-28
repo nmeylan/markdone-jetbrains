@@ -449,15 +449,25 @@
     padding: 4px 10px;
   }
   .md-table th {
-    /* Room for the sort button, so it never covers the header text. */
+    /* Room for the grip and the sort button, so they never cover the header text. */
+    padding-left: 28px;
     padding-right: 28px;
     font-weight: 600;
     background: var(--md-table-header-bg);
   }
-  /* Drop target header cell while a column is dragged by its header. */
-  .md-table th.md-table-drop {
-    outline: 2px solid var(--md-control-bg);
-    outline-offset: -2px;
+  /* Column drag: the dragged column fades, a line shows where it goes; shadows do not change the layout. */
+  .md-table .md-table-dragged {
+    opacity: 0.4;
+  }
+  .md-table .md-table-drop-before {
+    box-shadow: inset 3px 0 0 var(--md-control-bg);
+  }
+  .md-table .md-table-drop-after {
+    box-shadow: inset -3px 0 0 var(--md-control-bg);
+  }
+  .md-table-wrap.md-table-dragging,
+  .md-table-wrap.md-table-dragging * {
+    cursor: grabbing;
   }
   /* Resize handle on the right border of a header cell, right of the sort button. */
   .md-table-resize {
@@ -470,8 +480,20 @@
     cursor: col-resize;
     touch-action: none;
   }
-  .md-table-resize:hover {
+  /* Shown while the pointer is over the table. */
+  .md-table-wrap:hover .md-table-resize::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 2px;
+    width: 2px;
     background: var(--md-control-bg);
+    opacity: 0.4;
+  }
+  /* Handle under the pointer or dragged: the right border of its column is highlighted over the whole table. */
+  .md-table .md-table-resize-column {
+    box-shadow: inset -2px 0 0 var(--md-control-bg);
   }
   /* Column resized with the pointer: its text wraps anywhere, so the column can be narrower than the text. */
   .md-table-resized {
@@ -780,7 +802,8 @@
     visibility: hidden;
     opacity: 0.85;
   }
-  .md-table-wrap:hover .md-table-btn {
+  .md-table-wrap:hover .md-table-btn,
+  .md-table-wrap:hover .md-table-grip {
     visibility: visible;
   }
   .md-table-btn:hover {
@@ -817,6 +840,23 @@
     right: 5px;
     top: calc(50% - 9px);
   }
+  /* Grip of a header cell: same place as the sort button, on the left. */
+  .md-table-grip {
+    position: absolute;
+    z-index: 2;
+    left: 5px;
+    top: calc(50% - 9px);
+    width: 18px;
+    height: 18px;
+    color: var(--md-control-bg);
+    font: 600 13px/18px system-ui, sans-serif;
+    text-align: center;
+    cursor: grab;
+    visibility: hidden;
+  }
+  .md-table-grip::before {
+    content: '⠿';
+  }
   .md-table-row-before {
     left: -22px;
     top: -9px;
@@ -836,6 +876,7 @@
   }
   /* Read-only document: no table controls. */
   .cm-content[contenteditable='false'] .md-table-btn,
+  .cm-content[contenteditable='false'] .md-table-grip,
   .cm-content[contenteditable='false'] .md-table-resize {
     display: none;
   }

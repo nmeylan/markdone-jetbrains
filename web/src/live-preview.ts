@@ -321,6 +321,14 @@ function applyCellWidth(cell: HTMLElement, width: number | null): void {
   cell.classList.toggle('md-table-resized', width !== null);
 }
 
+/** Class of the column whose resize handle is under the pointer or dragged: its right border is highlighted. */
+const RESIZE_COLUMN = 'md-table-resize-column';
+
+/** Adds or removes `className` on every cell of `column`. */
+function toggleColumnClass(table: HTMLTableElement, column: number, className: string, on: boolean): void {
+  for (const row of table.rows) row.cells[column]?.classList.toggle(className, on);
+}
+
 /** Width of every cell of `column`. */
 function applyColumnWidth(table: HTMLTableElement, column: number, width: number | null): void {
   for (const row of table.rows) {
@@ -334,8 +342,29 @@ function resizeHandle(view: EditorView, column: number): HTMLElement {
   const handle = document.createElement('span');
   handle.className = RESIZE_HANDLE;
   handle.dataset['col'] = String(column);
+  handle.title = 'Drag to resize the column';
   handle.addEventListener('pointerdown', (event) => startColumnResize(view, handle, event));
+  handle.addEventListener('pointerenter', () => highlightResizeColumn(handle, true));
+  handle.addEventListener('pointerleave', () => highlightResizeColumn(handle, handle.classList.contains(RESIZING)));
   return handle;
+}
+
+/** Class of a resize handle while it is dragged. */
+const RESIZING = 'md-table-resizing';
+
+function highlightResizeColumn(handle: HTMLElement, on: boolean): void {
+  const table = handle.closest<HTMLTableElement>('table');
+  if (table) toggleColumnClass(table, Number(handle.dataset['col']), RESIZE_COLUMN, on);
+}
+
+/** Class of the grip of a header cell: shows that a drag on the header moves the column. */
+const GRIP = 'md-table-grip';
+
+function grip(): HTMLElement {
+  const element = document.createElement('span');
+  element.className = GRIP;
+  element.title = 'Drag to move the column';
+  return element;
 }
 
 /** The cell of a table widget that holds the cell editor, and the `cellEdit` version its value was read at. */
@@ -458,6 +487,7 @@ class TableWidget extends WidgetType {
           if (c === columns - 1) td.appendChild(button('addColumn', columns, 'Insert column', 'col-after'));
           if (columns > 1) td.appendChild(button('removeColumn', c, 'Remove column', 'col-remove'));
           td.appendChild(button('sort', c, 'Sort by column', 'col-sort'));
+          td.appendChild(grip());
           td.appendChild(resizeHandle(view, c));
         }
         if (c === 0) {
@@ -2051,7 +2081,18 @@ function selectCell(view: EditorView, wrap: HTMLElement, target: Element): void 
 
 /** Pointer distance (px) after which a press on a header cell becomes a column drag. */
 const DRAG_THRESHOLD = 5;
-const DROP_CLASS = 'md-table-drop';
+/** Classes of the cells of the drop column: the dragged column goes before or after it. */
+const DROP_BEFORE = 'md-table-drop-before';
+const DROP_AFTER = 'md-table-drop-after';
+/** Class of the cells of the dragged column. */
+const DRAGGED = 'md-table-dragged';
+/** Class of the table wrap during a column drag: grabbing cursor. */
+const DRAGGING = 'md-table-dragging';
+
+/** The class of the drop column cells: a column dropped on a column to its right goes after it. */
+function dropClass(column: number, target: number): string {
+  return target > column ? DROP_AFTER : DROP_BEFORE;
+}
 
 /**
  * A press on a header cell of a rendered table. A release without movement is a cell click; a
@@ -2095,6 +2136,8 @@ class HeaderDrag {
     if (!this.dragging) {
       if (Math.hypot(event.clientX - this.startX, event.clientY - this.startY) <= DRAG_THRESHOLD) return;
       this.dragging = true;
+      this.wrap.classList.add(DRAGGING);
+      this.toggleColumn(this.column, DRAGGED, true);
     }
     this.mark(this.headerAt(event.target));
   };
@@ -2144,15 +2187,31 @@ class HeaderDrag {
     return header && this.wrap.contains(header) ? header : null;
   }
 
+  /** Marks the column of `header` as the drop column; none for the dragged column itself. */
   private mark(header: HTMLElement | null): void {
-    if (header === this.drop) return;
-    this.drop?.classList.remove(DROP_CLASS);
-    header?.classList.add(DROP_CLASS);
-    this.drop = header;
+    const drop = header && Number(header.dataset['col']) !== this.column ? header : null;
+    if (drop === this.drop) return;
+    if (this.drop) this.toggleDrop(this.drop, false);
+    if (drop) this.toggleDrop(drop, true);
+    this.drop = drop;
+  }
+
+  private toggleDrop(header: HTMLElement, on: boolean): void {
+    const target = Number(header.dataset['col']);
+    this.toggleColumn(target, dropClass(this.column, target), on);
+  }
+
+  private toggleColumn(column: number, className: string, on: boolean): void {
+    const table = this.wrap.querySelector('table');
+    if (table) toggleColumnClass(table, column, className, on);
   }
 
   private stop(): void {
     this.mark(null);
+    if (this.dragging) {
+      this.wrap.classList.remove(DRAGGING);
+      this.toggleColumn(this.column, DRAGGED, false);
+    }
     document.removeEventListener('pointermove', this.move);
     document.removeEventListener('pointerup', this.release);
     document.removeEventListener('keydown', this.key, true);
@@ -2201,6 +2260,8 @@ class ColumnResize {
   }
 
   start(): void {
+    this.handle.classList.add(RESIZING);
+    highlightResizeColumn(this.handle, true);
     this.handle.setPointerCapture(this.event.pointerId);
     this.handle.addEventListener('pointermove', this.move);
     this.handle.addEventListener('pointerup', this.release);
@@ -2227,6 +2288,8 @@ class ColumnResize {
   };
 
   private stop(): void {
+    this.handle.classList.remove(RESIZING);
+    highlightResizeColumn(this.handle, this.handle.matches(':hover'));
     this.handle.removeEventListener('pointermove', this.move);
     this.handle.removeEventListener('pointerup', this.release);
     this.handle.removeEventListener('pointercancel', this.cancel);

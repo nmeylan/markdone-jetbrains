@@ -169,9 +169,15 @@ markers are visible (class `md-marker`); on other lines they are hidden or repla
 | `.md-list-number` | Inline | Number of an ordered list item (`1.`, `2)`) |
 | `.md-task` | Widget | Task check box (`<input type="checkbox">`) |
 | `.md-table` | Widget | Rendered table (`<table>` with `th`/`td`), inside `.md-table-wrap` |
-| `.md-table-cell-editor` | Widget | Text field (`<input>`) in a rendered table cell while the cell is edited; it holds the cell's Markdown source |
-| `.md-table-drop` | Widget | Header cell that is the drop target while a column is moved by dragging its header |
+| `.md-table-cell-editor` | Widget | Text field (`<textarea>`) over a rendered table cell while the cell is edited; it holds the cell's Markdown source |
+| `.md-table-cell-hidden` | Widget | Rendered content of the edited cell, hidden under the cell editor so the cell keeps its size |
+| `.md-table-grip` | Widget | Grip on the left of a header cell, shown while the pointer is over the table; a drag on the header moves the column |
+| `.md-table-dragging` | Widget | Table wrap while a column is moved by dragging its header |
+| `.md-table-dragged` | Widget | Cell of the column that is dragged |
+| `.md-table-drop-before`, `.md-table-drop-after` | Widget | Cell of the drop column: the dragged column goes before or after it |
 | `.md-table-resize` | Widget | Resize handle on the right border of a header cell (`data-col` = its column); a drag on it changes the column width until the document is reloaded |
+| `.md-table-resizing` | Widget | Resize handle while it is dragged |
+| `.md-table-resize-column` | Widget | Cell of the column whose resize handle is under the pointer or dragged |
 | `.md-table-resized` | Widget | Cell of a column resized with the pointer (inline `width`, `min-width` and `max-width`) |
 | `.md-table-src` | Line | Table source lines (caret inside the table) |
 | `.md-img` | Widget | Image (`<img>`), or the placeholder of an image that is not loaded (also `.md-img-placeholder`) |
