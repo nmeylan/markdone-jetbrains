@@ -97,6 +97,14 @@ The light colours follow GitHub Light; the dark theme sets other values (Tokyo N
 `:root[data-ide-theme="dark"]` or `:root[data-ide-theme="light"]`; the page sets this attribute
 from the IDE theme.
 
+The **CSS variables…** button next to the Global CSS field opens one row per variable, with a colour picker or
+a slider and a text field. The rows show the values for the style and colour theme selected on the settings page,
+even before you apply them. OK writes the changed values into the Global CSS: colours under
+`:root[data-md-color-theme='<theme>']`, the other variables under `:root[data-md-style='<style>']`. For the `ide`
+colour theme, colours go under `:root[data-md-color-theme='ide'][data-ide-theme='light']` or `…='dark']`
+following the current IDE theme: edit the light and dark themes separately. A value set on plain `:root` stays;
+the button only reads it. Apply saves the Global CSS.
+
 Editor UI variables are in the `editor-ui` layer: `--md-caret`, `--md-selection-bg`,
 `--md-panel-bg`, `--md-panel-fg`, `--md-panel-border`, `--md-panel-hover-bg`, `--md-panel-focus`,
 `--md-panel-font`, `--md-panel-input-font`, `--md-panel-font-size`, `--md-search-match`,

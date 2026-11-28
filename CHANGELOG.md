@@ -16,6 +16,7 @@
 - Edit mode: drag the right border of a table header cell to resize the column; the width is kept until the document is reloaded.
 - Table cells are at least 100px wide, so short columns stay readable.
 - Wide tables, math blocks and HTML blocks scroll inside their own box instead of scrolling the whole editor.
+- Settings: a "CSS variables…" button edits the page colours, fonts and sizes with colour pickers and sliders, for the selected style and colour theme.
 
 ## 1.0.3 - 2026-11-22
 

@@ -3,17 +3,24 @@ package ch.nmeylan.markdone.settings
 import com.intellij.openapi.options.BoundConfigurable
 import com.intellij.openapi.options.ConfigurationException
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.DialogPanel
+import com.intellij.openapi.ui.Messages
+import com.intellij.ui.JBColor
+import com.intellij.ui.components.JBTextArea
 import com.intellij.ui.dsl.listCellRenderer.textListCellRenderer
 import com.intellij.ui.dsl.builder.Align
 import com.intellij.ui.dsl.builder.AlignX
+import com.intellij.ui.dsl.builder.Cell
 import com.intellij.ui.dsl.builder.bindIntValue
 import com.intellij.ui.dsl.builder.bindItem
 import com.intellij.ui.dsl.builder.bindSelected
 import com.intellij.ui.dsl.builder.bindText
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.ui.dsl.builder.rows
+import ch.nmeylan.markdone.css.CssSelection
 import ch.nmeylan.markdone.css.UserCssService
+import ch.nmeylan.markdone.css.UserCssVariables
 
 /**
  * Settings → Tools → Markdone. Application settings ([MdSettings]) and the
@@ -32,6 +39,8 @@ class MdConfigurable(private val project: Project) : BoundConfigurable(DISPLAY_N
     override fun createPanel(): DialogPanel {
         val settings = MdSettings.getInstance()
         val projectSettings = MdProjectSettings.getInstance(project)
+        lateinit var styleComboBox: Cell<ComboBox<MdStyle>>
+        lateinit var colorThemeComboBox: Cell<ComboBox<MdColorTheme>>
         return panel {
             group("Custom CSS") {
                 row {
@@ -44,6 +53,9 @@ class MdConfigurable(private val project: Project) : BoundConfigurable(DISPLAY_N
                             if (it.text.toByteArray().size > UserCssService.MAX_BYTES) error("Larger than ${UserCssService.MAX_BYTES / 1024} KB") else null
                         }
                     button("Reset") { css.component.text = "" }
+                    button("CSS variables…") {
+                        editCssVariables(css.component, styleComboBox.component.item, colorThemeComboBox.component.item)
+                    }
                 }.resizableRow()
                 row("Project CSS file:") {
                     val path = textField().align(AlignX.FILL)
@@ -60,11 +72,11 @@ class MdConfigurable(private val project: Project) : BoundConfigurable(DISPLAY_N
             }
             group("Edit Mode") {
                 row("Style:") {
-                    comboBox(MdStyle.entries, textListCellRenderer { it?.label.orEmpty() })
+                    styleComboBox = comboBox(MdStyle.entries, textListCellRenderer { it?.label.orEmpty() })
                         .bindItem({ settings.style }, { settings.style = it ?: MdStyle.DEFAULT })
                 }
                 row("Color theme:") {
-                    comboBox(MdColorTheme.entries, textListCellRenderer { it?.label.orEmpty() })
+                    colorThemeComboBox = comboBox(MdColorTheme.entries, textListCellRenderer { it?.label.orEmpty() })
                         .bindItem({ settings.colorTheme }, { settings.colorTheme = it ?: MdColorTheme.IDE })
                         .comment("Tokyo Night themes: https://github.com/tcmmichaelb139/obsidian-tokyonight")
                 }
@@ -140,6 +152,26 @@ class MdConfigurable(private val project: Project) : BoundConfigurable(DISPLAY_N
                 }
             }
         }.also { dialogPanel = it }
+    }
+
+    /** Opens the CSS variables dialog for the selected (maybe not applied) style and colour theme. */
+    private fun editCssVariables(textArea: JBTextArea, style: MdStyle?, colorTheme: MdColorTheme?) {
+        val selection = CssSelection(
+            (colorTheme ?: MdColorTheme.IDE).id,
+            !JBColor.isBright(),
+            (style ?: MdStyle.DEFAULT).id,
+        )
+        val variables = UserCssVariables.read(textArea.text, selection)
+        if (variables == null) {
+            Messages.showErrorDialog(
+                textArea,
+                "The global CSS has a syntax error: unbalanced braces, an unclosed comment or an unclosed string.",
+                "CSS Variables",
+            )
+            return
+        }
+        val dialog = CssVariablesDialog(textArea, variables, selection)
+        if (dialog.showAndGet()) textArea.text = dialog.resultCss()
     }
 
     companion object {
