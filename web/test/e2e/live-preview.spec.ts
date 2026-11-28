@@ -235,6 +235,28 @@ test('cell editor: typing changes only the cell, pipes are escaped, a closing pi
   expect(await page.evaluate(() => window.__harness.hostText('d2'))).toBe('Intro\n\n|a\\ |b|\n|-|-|\n|c|d|\n');
 });
 
+test('cell editor: opens over the cell without a layout change; a pasted line break becomes a space', async ({ page, guard }) => {
+  void guard;
+  await openHarness(page, 'Intro\n\n| A | B |\n|---|---|\n| one<br>two | x |\n| y | z |\n');
+  await caret(page, 0);
+  const cell = page.locator('.md-table td', { hasText: 'one' });
+  const table = page.locator('.md-table');
+  const cellBefore = await cell.boundingBox();
+  const tableBefore = await table.boundingBox();
+  await cell.click();
+  const field = page.locator('.md-table-cell-editor');
+  await expect(field).toBeFocused();
+  expect(await cell.boundingBox()).toEqual(cellBefore);
+  expect(await table.boundingBox()).toEqual(tableBefore);
+  // The field covers the cell inside its borders.
+  const fieldBox = await field.boundingBox();
+  expect(Math.abs((fieldBox?.width ?? 0) - (cellBefore?.width ?? 0))).toBeLessThanOrEqual(2);
+  expect(Math.abs((fieldBox?.height ?? 0) - (cellBefore?.height ?? 0))).toBeLessThanOrEqual(2);
+  await page.keyboard.insertText('a\nb');
+  await expect(field).toHaveValue('one<br>twoa b');
+  expect(await lineOf(page, '| one')).toBe('| one<br>twoa b | x |');
+});
+
 test('cell editor: Mod-Z goes to the IDE; an IDE change of the cell shows in the field', async ({ page, guard }) => {
   void guard;
   await openHarness(page, TABLE_DOC);

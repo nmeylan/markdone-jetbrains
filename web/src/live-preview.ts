@@ -300,6 +300,9 @@ const TABLE_BUTTON = 'md-table-btn';
 /** Class of the cell editor's text field. */
 const CELL_EDITOR = 'md-table-cell-editor';
 
+/** Class of the hidden cell content under the cell editor: it keeps the cell size while the editor is open. */
+const CELL_HIDDEN = 'md-table-cell-hidden';
+
 /** Class suffix of a table hover button: its glyph and color. */
 function buttonClass(kind: TableButtonKind): string {
   if (kind === 'sort' || kind === 'source') return kind;
@@ -383,16 +386,13 @@ function clearCell(td: HTMLElement): void {
   for (let node = td.firstChild; node && !(node instanceof HTMLElement && node.classList.contains(TABLE_BUTTON)); node = td.firstChild) node.remove();
 }
 
-/** Width of the content box of `td`: the cell editor keeps the column width. */
-function contentWidth(td: HTMLElement): number {
-  const style = getComputedStyle(td);
-  return td.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-}
-
-/** The cell editor's field in `td`, instead of the cell content. */
-function putCellField(view: EditorView, td: HTMLElement, width: number): void {
-  clearCell(td);
-  td.insertBefore(cellField(view, width), td.firstChild);
+/** The cell editor's field over the content of `td`; the content stays, hidden, so the table layout does not change. */
+function putCellField(view: EditorView, td: HTMLElement): void {
+  const hidden = document.createElement('span');
+  hidden.className = CELL_HIDDEN;
+  for (let node = td.firstChild; node && !(node instanceof HTMLElement && node.classList.contains(TABLE_BUTTON)); node = td.firstChild) hidden.appendChild(node);
+  td.insertBefore(hidden, td.firstChild);
+  td.insertBefore(cellField(view), hidden);
 }
 
 class TableWidget extends WidgetType {
@@ -451,8 +451,8 @@ class TableWidget extends WidgetType {
         if (align) td.style.textAlign = align;
         const width = this.widths?.[c] ?? null;
         if (width !== null) applyCellWidth(td, width);
-        if (editingAt(this.editing, r, c)) td.appendChild(cellField(view, 0));
-        else fillCell(td, cell, docId);
+        fillCell(td, cell, docId);
+        if (editingAt(this.editing, r, c)) putCellField(view, td);
         if (r === 0) {
           td.appendChild(button('addColumn', c, 'Insert column', 'col-before'));
           if (c === columns - 1) td.appendChild(button('addColumn', columns, 'Insert column', 'col-after'));
@@ -511,7 +511,7 @@ class TableWidget extends WidgetType {
     const editing = editingAt(this.editing, row, column);
     const wasEditing = editingAt(from.editing, row, column);
     if (editing && !wasEditing) {
-      putCellField(view, td, contentWidth(td));
+      putCellField(view, td);
     } else if (editing) {
       if (this.editing?.version !== from.editing?.version) resetCellField(view, td);
     } else if (wasEditing || this.source.slice(cell.pos, cell.end) !== from.source.slice(oldCell.pos, oldCell.end)) {
@@ -1791,7 +1791,7 @@ class CellEditor {
   }
 
   /** Writes the field value into the cell: unescaped pipes escaped, a closing pipe never escaped. */
-  input(field: HTMLInputElement): void {
+  input(field: HTMLTextAreaElement): void {
     const edit = this.view.state.field(cellEdit, false);
     if (!edit) return;
     const text = escapedValue(field);
@@ -1853,12 +1853,17 @@ class CellEditor {
   }
 }
 
-/** The field value with its pipes escaped; when escaping added backslashes, the field shows them and the caret stays after the typed text. */
-function escapedValue(field: HTMLInputElement): string {
+/** A table cell holds one line: each line break becomes a space. */
+function singleLine(value: string): string {
+  return value.replace(/\n/g, ' ');
+}
+
+/** The field value on one line with its pipes escaped; when this changed it, the field shows the result and the caret stays after the typed text. */
+function escapedValue(field: HTMLTextAreaElement): string {
   const value = field.value;
-  const text = escapeCellPipes(value);
+  const text = escapeCellPipes(singleLine(value));
   if (text !== value) {
-    const caret = escapeCellPipes(value.slice(0, field.selectionEnd ?? value.length)).length;
+    const caret = escapeCellPipes(singleLine(value.slice(0, field.selectionEnd ?? value.length))).length;
     field.value = text;
     field.setSelectionRange(caret, caret);
   }
@@ -1872,12 +1877,10 @@ function cellEditText(view: EditorView): string {
 }
 
 /** The cell editor's text field, with the text of its range; focused once it is in the page, caret at the end. */
-function cellField(view: EditorView, width: number): HTMLInputElement {
-  const field = document.createElement('input');
-  field.type = 'text';
+function cellField(view: EditorView): HTMLTextAreaElement {
+  const field = document.createElement('textarea');
   field.className = CELL_EDITOR;
   field.value = cellEditText(view);
-  if (width > 0) field.style.width = `${width}px`;
   field.addEventListener('input', () => CellEditor.of(view)?.input(field));
   field.addEventListener('keydown', (event) => onCellFieldKey(view, event));
   field.addEventListener('blur', () => setTimeout(() => closeWhenFocusLeft(view), 0));
@@ -1885,7 +1888,7 @@ function cellField(view: EditorView, width: number): HTMLInputElement {
   return field;
 }
 
-function focusField(field: HTMLInputElement): void {
+function focusField(field: HTMLTextAreaElement): void {
   if (!field.isConnected) return;
   field.focus({ preventScroll: true });
   field.setSelectionRange(field.value.length, field.value.length);
@@ -1893,7 +1896,7 @@ function focusField(field: HTMLInputElement): void {
 
 /** A change from outside the field changed its range: the field shows the document, caret kept where it can be. */
 function resetCellField(view: EditorView, td: HTMLElement): void {
-  const field = td.querySelector<HTMLInputElement>(`.${CELL_EDITOR}`);
+  const field = td.querySelector<HTMLTextAreaElement>(`.${CELL_EDITOR}`);
   if (!field) return;
   const text = cellEditText(view);
   const caret = Math.min(field.selectionEnd ?? text.length, text.length);

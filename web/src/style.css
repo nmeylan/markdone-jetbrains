@@ -477,18 +477,29 @@
   .md-table-resized {
     overflow-wrap: anywhere;
   }
-  /* Text field of the cell editor: in place of the cell text, same font and alignment. */
+  /* Text field of the cell editor: over the whole cell, text where the cell text was, no layout change. */
   .md-table-cell-editor {
+    position: absolute;
+    inset: 0;
     box-sizing: border-box;
-    min-width: 4em;
+    width: 100%;
+    height: 100%;
     margin: 0;
-    padding: 0;
+    padding: inherit;
     border: none;
     outline: 1px solid var(--md-control-bg);
+    outline-offset: -1px;
+    resize: none;
+    overflow: hidden;
     background: transparent;
     color: inherit;
     font: inherit;
+    line-height: inherit;
     text-align: inherit;
+  }
+  /* Cell content under the cell editor: still sizes the cell. */
+  .md-table-cell-hidden {
+    visibility: hidden;
   }
 
   /* Math (KaTeX), Mermaid diagrams, code highlighting. */
