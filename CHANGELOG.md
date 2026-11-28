@@ -3,7 +3,6 @@
 ## 1.0.4
 
 - Setting to resolve file paths in code relative to the project root.
-- A file path in code or a link no longer falls back to the project root when the file is not next to the Markdown file.
 - Settings: link to the CSS customization guide.
 - Better light theme: GitHub colors and a distinct color for each heading level.
 - Tokyo themes: level 6 headings now use their own theme color.
