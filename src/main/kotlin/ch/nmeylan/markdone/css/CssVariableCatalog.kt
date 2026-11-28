@@ -18,7 +18,21 @@ enum class CssVariableGroup(val label: String) {
 }
 
 /** Colour theme id, IDE dark flag and style id selected for the page. */
-class CssSelection(val colorThemeId: String, val ideDark: Boolean, val styleId: String)
+class CssSelection(val colorThemeId: String, val ideDark: Boolean, val styleId: String) {
+    /** Selector of the user rule for colour variables; the `ide` theme has one per IDE light or dark theme. */
+    val colorSelector: String
+        get() {
+            val theme = ":root[data-md-color-theme='$colorThemeId']"
+            if (colorThemeId != "ide") return theme
+            return theme + "[data-ide-theme='" + (if (ideDark) "dark" else "light") + "']"
+        }
+
+    val styleSelector: String
+        get() = ":root[data-md-style='$styleId']"
+
+    fun selectorOf(kind: CssVariableKind): String =
+        if (kind == CssVariableKind.COLOR) colorSelector else styleSelector
+}
 
 /** Slider of a variable: the written value is [prefix] + number + [suffix], the number in [minimum]..[maximum]. */
 class SliderRange(
