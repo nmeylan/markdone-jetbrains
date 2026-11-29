@@ -10,6 +10,7 @@
       <li>Toggle Source/Edit mode with <code>Ctrl+Alt+Shift+W</code> or the context menu</li>
       <li>Markdown markers show only on the lines that the caret or selection touches</li>
       <li>Enhance table edition: insert/remove column/row, reorder column, sort rows, inline edition</li>
+      <li>Great customization</li>
       <li>One IDE undo stack for both modes; find in the page with <code>Ctrl+F</code></li>
       <li>Ctrl/Cmd-click goes to that line in Source mode; Alt-click adds a cursor</li>
       <li>Read-only files open read-only in Edit mode</li>
