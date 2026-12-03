@@ -16,6 +16,7 @@ import { setPathRequester } from './paths';
 import { setCommitRequester } from './commits';
 import { Controller, type FetchResult, RESTORE_FRAMES, type ViewPort, lookRestoring, movesView } from './controller';
 import { EditMode } from './edit-mode';
+import { runEditorAction, selectionStack } from './intellij-actions';
 import { markdownLanguage } from './language';
 import { drawioFileChanged, hasTableSelection, livePreview, openCellAtEvent, posAtEvent, refresh, setDarkTheme, setRenderSettings, tableAtEvent, withCurrentSettings } from './live-preview';
 import { type IdeMessage, PROTOCOL_VERSION, type PageMessage, hostFunction, validateIdeMessage } from './protocol';
@@ -255,6 +256,7 @@ const extensions: Extension = [
   EditorView.lineWrapping,
   pageEvents,
   editMode.extension,
+  selectionStack,
 ];
 
 /** Characters parsed after a restored scroll position (some screens of text). */
@@ -458,6 +460,14 @@ function applyFileChanged(msg: Extract<IdeMessage, { type: 'fileChanged' }>): vo
   if (drawioFileChanged(msg.docId, msg.path)) changeLook('fileChanged', () => true);
 }
 
+/** `editorAction` (2.12): an IntelliJ editor action for the active document; another `docId` is ignored. */
+function applyEditorAction(msg: Extract<IdeMessage, { type: 'editorAction' }>): void {
+  if (msg.docId !== controller.activeDocId()) return;
+  // The IDE takes the key: the page gets no keydown, so the edit counts as user input here.
+  lastUserInput = performance.now();
+  runEditorAction(view, msg.action, msg.caretStops);
+}
+
 function receive(raw: unknown): void {
   const msg = validateIdeMessage(raw);
   if (!msg) {
@@ -476,6 +486,9 @@ function receive(raw: unknown): void {
       break;
     case 'fileChanged':
       applyFileChanged(msg);
+      break;
+    case 'editorAction':
+      applyEditorAction(msg);
       break;
     default:
       controller.receive(msg);

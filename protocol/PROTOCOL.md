@@ -1,4 +1,4 @@
-# IDE ↔ page protocol (version 2.11)
+# IDE ↔ page protocol (version 2.12)
 
 Owner: orchestrator. Both sides implement this contract. A change needs a human checkpoint
 (PLAN.md §8.7 item 4). Fixtures in `protocol/fixtures/*.json` replay these messages on both
@@ -161,6 +161,8 @@ Through `command`:
 { type: "paths",    docId: string, exist: string[], missing: string[] }  // 2.6: answer to `pathsExist` (each ≤ 16)
 { type: "commits",  docId: string, exist: string[], missing: string[] }  // 2.10: answer to `commitsExist` (each ≤ 16)
 { type: "fileChanged", docId: string, path: string }  // 2.7: a .drawio file that the page loaded changed on disk; path = as the page requested it (1..1000 chars)
+{ type: "editorAction", docId: string, action: string,  // 2.12: run an IntelliJ editor action; see "IntelliJ editor actions"
+                    caretStops: { backward: { word: Stop, line: Stop }, forward: { word: Stop, line: Stop } } } // Stop = "none" | "start" | "end" | "both"
 { type: "theme",    dark: boolean, fontFamily: string, fontSizePx: number, zoom: number }
 { type: "css",      global: string, project: string | null }   // M2
 { type: "settings", remoteImages: boolean,                        // M2 (default false)
@@ -268,6 +270,42 @@ The page renders `![alt](src)` with:
   stable in both directions and `sortToggle` sorts descending when the column is already ascending.
 - `moveColumn` moves `column` to the index `target` in every row (header, alignment and body);
   `target` is required for `moveColumn` and refused for every other action.
+
+## IntelliJ editor actions (protocol 2.12)
+
+- The IDE resolves the key with the user's keymap and sends `editorAction`. `action` is one of 24
+  IntelliJ action IDs (`EDITOR_ACTIONS` in `web/src/protocol.ts`, fixture
+  `protocol/fixtures/messages/editor-action.json`): `EditorLineStart`, `EditorLineEnd`,
+  `EditorLineStartWithSelection`, `EditorLineEndWithSelection`, `EditorPreviousWord`, `EditorNextWord`,
+  `EditorPreviousWordWithSelection`, `EditorNextWordWithSelection`, `EditorTextStart`, `EditorTextEnd`,
+  `EditorTextStartWithSelection`, `EditorTextEndWithSelection`, `EditorPageUp`, `EditorPageDown`,
+  `EditorPageUpWithSelection`, `EditorPageDownWithSelection`, `EditorDeleteLine`, `EditorDuplicate`,
+  `MoveLineUp`, `MoveLineDown`, `EditorJoinLines`, `$SelectAll`, `EditorSelectWord`, `EditorUnSelectWord`.
+  An unknown ID refuses the message.
+- The page runs the action only when `docId` is the active document; another `docId` is ignored. Edits
+  go back as normal `patch` messages.
+- Edit actions (`EditorDeleteLine`, `EditorDuplicate`, `MoveLineUp`, `MoveLineDown`, `EditorJoinLines`)
+  do nothing while the document is read-only or waits for a double-click (`doubleClickEdit`).
+- `EditorDuplicate`: an empty range duplicates its line below (caret at the same column in the copy); a
+  non-empty range inserts its text after itself and the copy is selected.
+- `EditorJoinLines`: the line break and the leading spaces/tabs of the next line become one space, or
+  nothing when the next line is blank.
+- `EditorSelectWord`: an empty main selection selects the word at the caret, else the selection grows
+  to the parent syntax node (never the whole document). Each step pushes the replaced selection on a
+  stack of the document; `EditorUnSelectWord` restores the top of the stack. Any other selection change
+  or edit clears the stack.
+- Word moves stop by `caretStops` (IntelliJ "Caret movement" option). Character categories come from
+  CodeMirror `charCategorizer`; outside the document and at a line break the category is space.
+
+  | Stop | At position `i` |
+  |---|---|
+  | word start | category after `i` is not space and differs from the one before `i` |
+  | word end | category before `i` is not space and differs from the one after `i` |
+  | line start / end | start / end of a line |
+
+  `start` = start stops, `end` = end stops, `both` = both, `none` = no stop. Forward: the smallest
+  `i` after the caret that is a stop of `forward.word` or `forward.line`, else the document end.
+  Backward: the largest `i` before the caret with `backward`, else 0.
 
 ## File paths in code (protocol 2.6)
 

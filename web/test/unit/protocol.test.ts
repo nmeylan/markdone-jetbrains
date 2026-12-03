@@ -140,3 +140,20 @@ describe('commit hash answers (protocol v2.10, protocol/fixtures/messages/commit
     expect(validateIdeMessage(msg)).toBeNull();
   });
 });
+
+describe('IntelliJ editor actions (protocol v2.12, protocol/fixtures/messages/editor-action.json)', () => {
+  const fixture = JSON.parse(readFileSync(fileURLToPath(new URL('../../../protocol/fixtures/messages/editor-action.json', import.meta.url)), 'utf8')) as {
+    ids: string[];
+    valid: Record<string, unknown>[];
+    invalid: unknown[];
+  };
+
+  it('accepts every action ID and every valid message, and rejects the invalid ones', () => {
+    expect(fixture.ids).toHaveLength(24);
+    for (const action of fixture.ids) {
+      expect(validateIdeMessage({ ...fixture.valid[0], action })).not.toBeNull();
+    }
+    for (const msg of fixture.valid) expect(validateIdeMessage(msg)).toBe(msg);
+    for (const msg of fixture.invalid) expect(validateIdeMessage(msg)).toBeNull();
+  });
+});
