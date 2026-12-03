@@ -1,10 +1,13 @@
 # Changelog
 
-## 1.0.4
+## 1.0.5
 
 - Edit mode follows your IDE keymap for caret moves, selection (word, line, page, document), extend/shrink
   selection, duplicate, delete, join and move lines. For example, Cmd+Shift+Left/Right on macOS selects to
   the line start/end. A setting turns this off.
+
+## 1.0.4
+
 - Setting to resolve file paths in code relative to the project root.
 - Settings: link to the CSS customization guide.
 - Better light theme: GitHub colors and a distinct color for each heading level.
