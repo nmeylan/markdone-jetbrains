@@ -8,7 +8,7 @@
 - HTML: text colors with `<span style="color: …; background-color: …">` and `<font color="…">`, inline
   and in HTML blocks.
 - Edit mode: typing `*`, `_`, `~`, `` ` `` or `$` with text selected puts the character around the
-  selection (type it twice for bold or strikethrough).
+  selection (type it twice for bold or strikethrough), also in table cells.
 
 ## 1.0.4
 

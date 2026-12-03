@@ -37,6 +37,7 @@ import { type ImageSource, resolveImage } from './images';
 import { type InlineHtml, inlineHtmlOf } from './html-tags';
 import { pathExists, pathsChanged } from './paths';
 import { commitExists, commitsChanged } from './commits';
+import { isWrapInput } from './wrap-selection';
 import type { Command } from './protocol';
 import { type CellModel, type RowModel, type Segment, type TableButtonKind, type TableModel, cellAt, endsWithEscape, escapeCellPipes, tableActionFor, tableModel } from './table-model';
 
@@ -1917,6 +1918,7 @@ function cellField(view: EditorView): HTMLTextAreaElement {
   const field = document.createElement('textarea');
   field.className = CELL_EDITOR;
   field.value = cellEditText(view);
+  field.addEventListener('beforeinput', (event) => onCellFieldBeforeInput(view, field, event));
   field.addEventListener('input', () => CellEditor.of(view)?.input(field));
   field.addEventListener('keydown', (event) => onCellFieldKey(view, event));
   field.addEventListener('blur', () => setTimeout(() => closeWhenFocusLeft(view), 0));
@@ -1983,6 +1985,18 @@ function closeFromField(view: EditorView): void {
   CellEditor.of(view)?.close();
   view.focus();
   view.state.facet(endDoubleClickEdit)?.(view);
+}
+
+/** A wrap char typed over the selected text goes around it; the text stays selected. */
+function onCellFieldBeforeInput(view: EditorView, field: HTMLTextAreaElement, event: InputEvent): void {
+  const start = field.selectionStart;
+  const end = field.selectionEnd;
+  if (event.inputType !== 'insertText' || event.isComposing || event.data === null || !isWrapInput(event.data) || start === end) return;
+  event.preventDefault();
+  const value = field.value;
+  field.value = value.slice(0, start) + event.data + value.slice(start, end) + event.data + value.slice(end);
+  field.setSelectionRange(start + 1, end + 1, field.selectionDirection);
+  CellEditor.of(view)?.input(field);
 }
 
 /** Keys in the cell editor: Escape closes it; Tab, Enter and arrows move it; undo and redo go to the IDE; no other key reaches the editor's keymaps. */

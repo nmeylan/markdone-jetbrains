@@ -239,6 +239,21 @@ test('cell editor: typing changes only the cell, pipes are escaped, a closing pi
   expect(await page.evaluate(() => window.__harness.hostText('d2'))).toBe('Intro\n\n|a\\ |b|\n|-|-|\n|c|d|\n');
 });
 
+test('cell editor: a typed delimiter wraps the selected text, which stays selected', async ({ page, guard }) => {
+  void guard;
+  await openHarness(page, 'Intro\n\n| A | B |\n|---|---|\n| foo bar | x |\n');
+  await caret(page, 0);
+  await page.locator('.md-table td', { hasText: 'foo bar' }).click();
+  const field = page.locator('.md-table-cell-editor');
+  await expect(field).toBeFocused();
+  await field.evaluate((element: HTMLTextAreaElement) => element.setSelectionRange(4, 7));
+  await page.keyboard.type('*');
+  await expect(field).toHaveValue('foo *bar*');
+  expect(await field.evaluate((element: HTMLTextAreaElement) => [element.selectionStart, element.selectionEnd])).toEqual([5, 8]);
+  await page.evaluate(() => window.__harness.settled());
+  expect(await page.evaluate(() => window.__harness.hostText('d1'))).toBe('Intro\n\n| A | B |\n|---|---|\n| foo *bar* | x |\n');
+});
+
 test('cell editor: opens over the cell without a layout change; a pasted line break becomes a space', async ({ page, guard }) => {
   void guard;
   await openHarness(page, 'Intro\n\n| A | B |\n|---|---|\n| one<br>two | x |\n| y | z |\n');
