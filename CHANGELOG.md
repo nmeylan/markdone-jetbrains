@@ -5,6 +5,8 @@
 - Edit mode follows your IDE keymap for caret moves, selection (word, line, page, document), extend/shrink
   selection, duplicate, delete, join and move lines. For example, Cmd+Shift+Left/Right on macOS selects to
   the line start/end. A setting turns this off.
+- HTML: text colors with `<span style="color: …; background-color: …">` and `<font color="…">`, inline
+  and in HTML blocks.
 
 ## 1.0.4
 

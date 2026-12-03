@@ -1255,11 +1255,17 @@ function inlineHtmlDecorations(state: EditorState, reveal: Reveal, h: InlineHtml
       marker(reveal, tag.from, tag.to, out);
       if (marked.has(h.open.from) || h.open.to >= h.close.from) return;
       marked.add(h.open.from);
-      const deco = h.kind === 'mark' ? markOf(h.cls) : Decoration.mark({ class: 'md-link', attributes: { 'data-href': h.href } });
-      out.push(deco.range(h.open.to, h.close.from));
+      out.push(inlineHtmlMark(h).range(h.open.to, h.close.from));
       return;
     }
   }
+}
+
+/** The content mark of a pair: format class, checked color style, or link. */
+function inlineHtmlMark(h: InlineHtml & { kind: 'mark' | 'link' }): Decoration {
+  if (h.kind === 'link') return Decoration.mark({ class: 'md-link', attributes: { 'data-href': h.href } });
+  if (h.style === undefined) return markOf(h.cls);
+  return Decoration.mark({ class: h.cls, attributes: { style: h.style } });
 }
 
 function linkDecorations(reveal: Reveal, link: SyntaxNode, out: Range<Decoration>[]): void {

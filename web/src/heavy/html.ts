@@ -11,6 +11,8 @@
  *   (a `source` without a usable URL is removed, an `img` becomes the placeholder text); each `a`
  *   becomes `span.md-link` with `data-href` (no `<a>` in the page, nothing navigates). `id` and
  *   `name` are not allowed (no DOM clobbering).
+ * - `style` (`span`, `div`) and `font color` are rewritten by the hook to their checked colors
+ *   (`colorStyle`, `cssColor`), or removed: no other CSS property, no `url()`.
  * - `null` (the block stays as source): source > 20 000 chars, a tag not closed (`unclosedTags`),
  *   or a result without element and text.
  * - Cache: fragment per (docId, remote images, source key), weight = source length; callers get a
@@ -18,13 +20,13 @@
  */
 import DOMPurify from 'dompurify';
 
-import { unclosedTags } from '../html-tags';
+import { colorStyle, cssColor, unclosedTags } from '../html-tags';
 import { resolveImage } from '../images';
 import { Lru, keyOf } from './cache';
 
 const MAX_SOURCE = 20_000;
 
-const TAGS = 'p div span br hr b strong i em u s del ins mark small kbd sub sup code pre blockquote h1 h2 h3 h4 h5 h6 ul ol li dl dt dd table thead tbody tfoot tr th td caption details summary img a picture source center'.split(' ');
+const TAGS = 'p div span br hr b strong i em u s del ins mark small kbd sub sup code pre blockquote h1 h2 h3 h4 h5 h6 ul ol li dl dt dd table thead tbody tfoot tr th td caption details summary img a picture source center font'.split(' ');
 
 /** Attributes per tag, in addition to `COMMON`. */
 const ATTRS: Record<string, string[]> = {
@@ -36,6 +38,9 @@ const ATTRS: Record<string, string[]> = {
   tr: ['valign'],
   details: ['open'],
   ol: ['start', 'type'],
+  span: ['style'],
+  div: ['style'],
+  font: ['color'],
 };
 const COMMON = ['title', 'align'];
 
@@ -49,8 +54,21 @@ const PURIFY = {
   RETURN_DOM_FRAGMENT: true as const,
 };
 
-function perTag(node: Element, data: { attrName: string; keepAttr: boolean }): void {
-  if (!allowed(node.nodeName.toLowerCase(), data.attrName)) data.keepAttr = false;
+function perTag(node: Element, data: { attrName: string; attrValue: string; keepAttr: boolean }): void {
+  if (!allowed(node.nodeName.toLowerCase(), data.attrName)) {
+    data.keepAttr = false;
+    return;
+  }
+  const value = checkedValue(data.attrName, data.attrValue);
+  if (value === null) data.keepAttr = false;
+  else data.attrValue = value;
+}
+
+/** The value to keep: colors checked for `style` and `color`, others as is; `null` to remove it. */
+function checkedValue(name: string, value: string): string | null {
+  if (name === 'style') return colorStyle(value);
+  if (name === 'color') return cssColor(value);
+  return value;
 }
 
 /** <= 500 blocks, <= 1 Mi source chars. */

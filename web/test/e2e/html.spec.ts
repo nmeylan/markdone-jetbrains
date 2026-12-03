@@ -8,7 +8,7 @@ import { frames, sent } from './helpers';
  */
 
 const TAGS = new Set(
-  'p div span br hr b strong i em u s del ins mark small kbd sub sup code pre blockquote h1 h2 h3 h4 h5 h6 ul ol li dl dt dd table thead tbody tfoot tr th td caption details summary img a picture source center'.split(' '),
+  'p div span br hr b strong i em u s del ins mark small kbd sub sup code pre blockquote h1 h2 h3 h4 h5 h6 ul ol li dl dt dd table thead tbody tfoot tr th td caption details summary img a picture source center font'.split(' '),
 );
 const ATTRS: Record<string, string[]> = {
   a: ['href'],
@@ -19,6 +19,9 @@ const ATTRS: Record<string, string[]> = {
   tr: ['valign'],
   details: ['open'],
   ol: ['start', 'type'],
+  span: ['style'],
+  div: ['style'],
+  font: ['color'],
 };
 
 /** Attributes the post-processing sets: `span.md-link[data-href]`, the image placeholder. */
@@ -79,6 +82,9 @@ test('sanitizer: html-sanitizer.md keeps only allowlisted tags and per-tag attri
   }
   const html = (start: string) => out[blocks.findIndex((b) => b.startsWith(start))]?.html;
   expect(html('<div style')).toBe('<div title="kept" align="center">styled <b>bold</b></div>');
+  expect(html('<span style')).toBe('<span style="color: #c00; background-color: rgb(255, 240, 0)">colored</span>');
+  expect(html('<font color="green"')).toBe('<font color="green">font</font>');
+  expect(html('<font color="url')).toBe('<font>bad color</font>');
   expect(html('<p width')).toBe('<p align="right">paragraph with width</p>');
   expect(html('<span on')).toBe('<span>handlers</span>');
   expect(html('<img src="logo.png"')).toBe('<img src="https://markdone.local/file/d1/logo.png" alt="local" width="10" height="10">');

@@ -78,6 +78,18 @@ describe('inlineHtmlPairs', () => {
     expect(kinds('</b>x<b>')).toEqual([]);
   });
 
+  it('matches <span style> and <font color> with colors only, the style rebuilt', () => {
+    expect(inlineHtmlPairs(tagsOf('<span style="Color:#c00 ; background-color: rgb(255, 240, 0);">x</span>'))).toMatchObject([
+      { kind: 'mark', cls: 'md-html-span', style: 'color: #c00; background-color: rgb(255, 240, 0)' },
+    ]);
+    expect(inlineHtmlPairs(tagsOf("<font color='green'>x</font>"))).toMatchObject([{ kind: 'mark', cls: 'md-html-font', style: 'color: green' }]);
+    expect(
+      kinds(
+        '<span style="background: url(https://evil.example/x.png)">a</span> <span style="color: red; font-size: 9px">b</span> <span style="color: url(x)">c</span> <span style="">d</span> <span style="color: red" title="t">e</span> <font color="red" size="7">f</font> <font color="#zzz">g</font>',
+      ),
+    ).toEqual([]);
+  });
+
   it('does not pair tags of two blocks', () => {
     const text = 'a <kbd>x\n\ny</kbd> b\n\n# H <sub>1\n\n<sub>2</sub>\n';
     const blocks: string[][] = [];

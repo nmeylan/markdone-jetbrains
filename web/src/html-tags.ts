@@ -45,6 +45,35 @@ const CLOSE = /^<\/([a-zA-Z][a-zA-Z0-9]*)\s*>$/;
 const ATTR = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 const IMG_ATTRS = new Set(['src', 'alt', 'width', 'height']);
 
+const HEX_COLOR = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+const NAMED_COLOR = /^[a-z]+$/i;
+const FUNCTION_COLOR = /^(?:rgba?|hsla?)\([\d.%,/\s-]+\)$/i;
+const STYLE_PROPERTIES = new Set(['color', 'background-color']);
+
+/** `value` trimmed when it is a CSS color (name, hex, `rgb()`/`hsl()` with numbers only), else `null`: no `url()`. */
+export function cssColor(value: string): string | null {
+  const color = value.trim();
+  return HEX_COLOR.test(color) || NAMED_COLOR.test(color) || FUNCTION_COLOR.test(color) ? color : null;
+}
+
+/**
+ * `style` rebuilt from its `color` and `background-color` declarations, or `null` when it has
+ * another property, a value that is not a color, or no declaration.
+ */
+export function colorStyle(style: string): string | null {
+  const out: string[] = [];
+  for (const declaration of style.split(';')) {
+    if (!declaration.trim()) continue;
+    const colon = declaration.indexOf(':');
+    if (colon < 0) return null;
+    const property = declaration.slice(0, colon).trim().toLowerCase();
+    const color = cssColor(declaration.slice(colon + 1));
+    if (!STYLE_PROPERTIES.has(property) || color === null) return null;
+    out.push(`${property}: ${color}`);
+  }
+  return out.length > 0 ? out.join('; ') : null;
+}
+
 /** An `HTMLTag` node: its range and its source. */
 export interface HtmlTag {
   from: number;
@@ -60,18 +89,19 @@ export interface TagRange {
 
 /**
  * A matched inline HTML construct. `mark`: `<kbd>`…`</kbd>` and the other format tags (`cls` =
- * `md-html-<tag>`); `link`: `<a href>`…`</a>`; `anchor`: empty `<a id>`/`<a name>` and its `</a>`;
+ * `md-html-<tag>`), `<span style>` and `<font color>` with a checked `style` (`colorStyle`);
+ * `link`: `<a href>`…`</a>`; `anchor`: empty `<a id>`/`<a name>` and its `</a>`;
  * `br`: `<br>`; `img`: a single `<img>` tag.
  */
 export type InlineHtml =
-  | { kind: 'mark'; open: TagRange; close: TagRange; cls: string }
+  | { kind: 'mark'; open: TagRange; close: TagRange; cls: string; style?: string }
   | { kind: 'link'; open: TagRange; close: TagRange; href: string }
   | { kind: 'anchor'; open: TagRange; close: TagRange }
   | { kind: 'br'; open: TagRange }
   | { kind: 'img'; open: TagRange; src: string; alt: string };
 
 type Parsed =
-  | { kind: 'open'; name: string }
+  | { kind: 'open'; name: string; style?: string }
   | { kind: 'link'; href: string }
   | { kind: 'anchor' }
   | { kind: 'close'; name: string }
@@ -118,11 +148,21 @@ function parseTag(text: string): Parsed | null {
   }
   if (selfClosing) return null;
   if (FORMAT.has(name)) return a.size === 0 ? { kind: 'open', name } : null;
+  if (name === 'span' || name === 'font') return colorTag(name, a);
   if (name !== 'a' || a.size !== 1) return null;
   const href = a.get('href');
   if (href !== undefined) return { kind: 'link', href };
   const id = a.get('id') ?? a.get('name');
   return id !== undefined && /^[\w.-]+$/.test(id) ? { kind: 'anchor' } : null;
+}
+
+/** `<span style>` or `<font color>` as its only attribute, with a color style; else `null`. */
+function colorTag(name: string, a: Map<string, string>): Parsed | null {
+  if (a.size !== 1) return null;
+  let style: string | null = null;
+  if (name === 'span' && a.has('style')) style = colorStyle(a.get('style') ?? '');
+  if (name === 'font' && a.has('color')) style = colorStyle(`color: ${a.get('color') ?? ''}`);
+  return style === null ? null : { kind: 'open', name, style };
 }
 
 /**
@@ -144,7 +184,7 @@ export function inlineHtmlPairs(tags: readonly HtmlTag[]): InlineHtml[] {
     const c = parsed[i + 1];
     if (!next || c?.kind !== 'close' || c.name !== (p.kind === 'open' ? p.name : 'a')) continue;
     const close = { from: next.from, to: next.to };
-    if (p.kind === 'open') out.push({ kind: 'mark', open, close, cls: `md-html-${p.name}` });
+    if (p.kind === 'open') out.push({ kind: 'mark', open, close, cls: `md-html-${p.name}`, style: p.style });
     else if (p.kind === 'link') out.push({ kind: 'link', open, close, href: p.href });
     else if (tag.to === next.from) out.push({ kind: 'anchor', open, close });
   }

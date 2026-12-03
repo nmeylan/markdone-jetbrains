@@ -4,6 +4,12 @@ Each block below is one raw HTML block. The sanitizer must keep only the allowli
 
 <div style="color: red; background: url(https://evil.example/bg.png)" class="evil" id="clobber" name="clobber" title="kept" align="center">styled <b class="x">bold</b></div>
 
+<span style="color: #c00; background-color: rgb(255, 240, 0)" class="x">colored</span>
+
+<font color="green" size="7" face="x">font</font>
+
+<font color="url(https://evil.example/x.png)">bad color</font>
+
 <p width="100" align="right" onclick="window.__xss = 'p-onclick'">paragraph with width</p>
 
 <span onmouseover="window.__xss = 'span'" data-x="1" aria-label="a">handlers</span>
