@@ -210,6 +210,10 @@ rendering `code` can be wrong (M0 finding).
 The page reports the focus of the editor content with `command editorFocus` (2.12); focus in the
 table-cell field, the search input or the Vim panel input reports `false`.
 
+With the IntelliJ keymap setting on and Vim off, while the editor content has the focus, the IDE
+resolves the keys of the IntelliJ editor actions of `editorAction` (2.12) and sends `editorAction`;
+the page keymap does not see these keys.
+
 ## Performance marks
 
 Page-level (`perf()`): `bootMs` (navigation start → `main.ts` start), `readyMs` (navigation start →

@@ -47,6 +47,7 @@
     <extensions defaultExtensionNs="com.intellij">
         <fileEditorProvider implementation="ch.nmeylan.markdone.editor.MdFileEditorProvider"/>
         <actionPromoter implementation="ch.nmeylan.markdone.actions.PageUndoPromoter"/>
+        <actionPromoter implementation="ch.nmeylan.markdone.actions.PageEditorActionPromoter"/>
         <!-- Settings → Tools: application settings and the project CSS path of the project. -->
         <projectConfigurable parentId="tools" instance="ch.nmeylan.markdone.settings.MdConfigurable" id="ch.nmeylan.markdone.settings"
                              displayName="Markdone"/>
@@ -73,6 +74,55 @@
                 text="Undo in Markdown Edit Mode" description="Send the page edits, then undo"/>
         <action id="ch.nmeylan.markdone.PageRedo" class="ch.nmeylan.markdone.actions.PageRedoAction" use-shortcut-of="$Redo"
                 text="Redo in Markdown Edit Mode" description="Send the page edits, then redo"/>
+        <!-- IntelliJ keymap in the Edit-mode page: the ID after "Page." is the IntelliJ action sent to the page. -->
+        <action id="ch.nmeylan.markdone.Page.EditorLineStart" class="ch.nmeylan.markdone.actions.PageEditorAction"
+                use-shortcut-of="EditorLineStart" text="Move Caret to Line Start in Markdown Edit Mode"/>
+        <action id="ch.nmeylan.markdone.Page.EditorLineEnd" class="ch.nmeylan.markdone.actions.PageEditorAction"
+                use-shortcut-of="EditorLineEnd" text="Move Caret to Line End in Markdown Edit Mode"/>
+        <action id="ch.nmeylan.markdone.Page.EditorLineStartWithSelection" class="ch.nmeylan.markdone.actions.PageEditorAction"
+                use-shortcut-of="EditorLineStartWithSelection" text="Move Caret to Line Start with Selection in Markdown Edit Mode"/>
+        <action id="ch.nmeylan.markdone.Page.EditorLineEndWithSelection" class="ch.nmeylan.markdone.actions.PageEditorAction"
+                use-shortcut-of="EditorLineEndWithSelection" text="Move Caret to Line End with Selection in Markdown Edit Mode"/>
+        <action id="ch.nmeylan.markdone.Page.EditorPreviousWord" class="ch.nmeylan.markdone.actions.PageEditorAction"
+                use-shortcut-of="EditorPreviousWord" text="Move Caret to Previous Word in Markdown Edit Mode"/>
+        <action id="ch.nmeylan.markdone.Page.EditorNextWord" class="ch.nmeylan.markdone.actions.PageEditorAction"
+                use-shortcut-of="EditorNextWord" text="Move Caret to Next Word in Markdown Edit Mode"/>
+        <action id="ch.nmeylan.markdone.Page.EditorPreviousWordWithSelection" class="ch.nmeylan.markdone.actions.PageEditorAction"
+                use-shortcut-of="EditorPreviousWordWithSelection" text="Move Caret to Previous Word with Selection in Markdown Edit Mode"/>
+        <action id="ch.nmeylan.markdone.Page.EditorNextWordWithSelection" class="ch.nmeylan.markdone.actions.PageEditorAction"
+                use-shortcut-of="EditorNextWordWithSelection" text="Move Caret to Next Word with Selection in Markdown Edit Mode"/>
+        <action id="ch.nmeylan.markdone.Page.EditorTextStart" class="ch.nmeylan.markdone.actions.PageEditorAction"
+                use-shortcut-of="EditorTextStart" text="Move Caret to Text Start in Markdown Edit Mode"/>
+        <action id="ch.nmeylan.markdone.Page.EditorTextEnd" class="ch.nmeylan.markdone.actions.PageEditorAction"
+                use-shortcut-of="EditorTextEnd" text="Move Caret to Text End in Markdown Edit Mode"/>
+        <action id="ch.nmeylan.markdone.Page.EditorTextStartWithSelection" class="ch.nmeylan.markdone.actions.PageEditorAction"
+                use-shortcut-of="EditorTextStartWithSelection" text="Move Caret to Text Start with Selection in Markdown Edit Mode"/>
+        <action id="ch.nmeylan.markdone.Page.EditorTextEndWithSelection" class="ch.nmeylan.markdone.actions.PageEditorAction"
+                use-shortcut-of="EditorTextEndWithSelection" text="Move Caret to Text End with Selection in Markdown Edit Mode"/>
+        <action id="ch.nmeylan.markdone.Page.EditorPageUp" class="ch.nmeylan.markdone.actions.PageEditorAction"
+                use-shortcut-of="EditorPageUp" text="Page Up in Markdown Edit Mode"/>
+        <action id="ch.nmeylan.markdone.Page.EditorPageDown" class="ch.nmeylan.markdone.actions.PageEditorAction"
+                use-shortcut-of="EditorPageDown" text="Page Down in Markdown Edit Mode"/>
+        <action id="ch.nmeylan.markdone.Page.EditorPageUpWithSelection" class="ch.nmeylan.markdone.actions.PageEditorAction"
+                use-shortcut-of="EditorPageUpWithSelection" text="Page Up with Selection in Markdown Edit Mode"/>
+        <action id="ch.nmeylan.markdone.Page.EditorPageDownWithSelection" class="ch.nmeylan.markdone.actions.PageEditorAction"
+                use-shortcut-of="EditorPageDownWithSelection" text="Page Down with Selection in Markdown Edit Mode"/>
+        <action id="ch.nmeylan.markdone.Page.EditorDeleteLine" class="ch.nmeylan.markdone.actions.PageEditorAction"
+                use-shortcut-of="EditorDeleteLine" text="Delete Line in Markdown Edit Mode"/>
+        <action id="ch.nmeylan.markdone.Page.EditorDuplicate" class="ch.nmeylan.markdone.actions.PageEditorAction"
+                use-shortcut-of="EditorDuplicate" text="Duplicate Line or Selection in Markdown Edit Mode"/>
+        <action id="ch.nmeylan.markdone.Page.MoveLineUp" class="ch.nmeylan.markdone.actions.PageEditorAction"
+                use-shortcut-of="MoveLineUp" text="Move Line Up in Markdown Edit Mode"/>
+        <action id="ch.nmeylan.markdone.Page.MoveLineDown" class="ch.nmeylan.markdone.actions.PageEditorAction"
+                use-shortcut-of="MoveLineDown" text="Move Line Down in Markdown Edit Mode"/>
+        <action id="ch.nmeylan.markdone.Page.EditorJoinLines" class="ch.nmeylan.markdone.actions.PageEditorAction"
+                use-shortcut-of="EditorJoinLines" text="Join Lines in Markdown Edit Mode"/>
+        <action id="ch.nmeylan.markdone.Page.$SelectAll" class="ch.nmeylan.markdone.actions.PageEditorAction"
+                use-shortcut-of="$SelectAll" text="Select All in Markdown Edit Mode"/>
+        <action id="ch.nmeylan.markdone.Page.EditorSelectWord" class="ch.nmeylan.markdone.actions.PageEditorAction"
+                use-shortcut-of="EditorSelectWord" text="Extend Selection in Markdown Edit Mode"/>
+        <action id="ch.nmeylan.markdone.Page.EditorUnSelectWord" class="ch.nmeylan.markdone.actions.PageEditorAction"
+                use-shortcut-of="EditorUnSelectWord" text="Shrink Selection in Markdown Edit Mode"/>
         <!-- Edit-mode context menu. Other plugins can add actions to this group. -->
         <group id="markdone.EditContextMenu" text="Markdown Edit Mode" popup="false">
             <action id="ch.nmeylan.markdone.PageCut" class="ch.nmeylan.markdone.actions.PageCutAction" text="Cut"

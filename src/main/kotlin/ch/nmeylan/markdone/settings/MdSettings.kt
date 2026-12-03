@@ -49,6 +49,7 @@ class MdSettings : SimplePersistentStateComponent<MdSettings.SettingsState>(Sett
         var doubleClickEdit by property(false)
         var vim by property(false)
         var openInEditMode by property(false)
+        var intellijKeymap by property(true)
         var pathsFromProjectRoot by property(false)
 
         // Percent: an exact step of 0.1.
@@ -189,6 +190,13 @@ class MdSettings : SimplePersistentStateComponent<MdSettings.SettingsState>(Sett
         get() = state.openInEditMode
         set(value) {
             state.openInEditMode = value
+        }
+
+    /** On: in Edit mode the IntelliJ keymap runs the editor actions in the page. Not with [vim]. */
+    var intellijKeymap: Boolean
+        get() = state.intellijKeymap
+        set(value) {
+            state.intellijKeymap = value
         }
 
     /** On: a relative file path in inline code is relative to the project root. Off: to the `.md` file directory. */

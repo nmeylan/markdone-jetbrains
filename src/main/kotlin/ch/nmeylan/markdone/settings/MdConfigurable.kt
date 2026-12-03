@@ -124,6 +124,10 @@ class MdConfigurable(private val project: Project) : BoundConfigurable(DISPLAY_N
                         .comment("The page is editable only after a double-click. Escape or leaving the page ends the edit.")
                 }
                 row {
+                    checkBox("Use the IntelliJ keymap").bindSelected(settings::intellijKeymap)
+                        .comment("Caret moves, selection, duplicate, delete, join and move line use your IDE shortcuts. Not with Vim key bindings.")
+                }
+                row {
                     checkBox("Vim key bindings").bindSelected(settings::vim)
                         .comment("CodeMirror's Vim emulation, not IdeaVim. It takes the key mappings of your .ideavimrc.")
                 }

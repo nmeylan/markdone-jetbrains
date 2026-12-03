@@ -104,6 +104,15 @@ class WebEditor(
         if (used && !disposed) browsers().undoRedo(this, redo)
     }
 
+    /** Whether the page's editor content has the focus; see [SharedBrowserService.isEditorFocused]. */
+    val isPageEditorFocused: Boolean
+        get() = used && !disposed && browsers().isEditorFocused(this)
+
+    /** Runs the IntelliJ editor action [action] in the page; see [SharedBrowserService.editorAction]. */
+    fun editorAction(action: String) {
+        if (used && !disposed) browsers().editorAction(this, action)
+    }
+
     /** Shows or hides the one-line notice that the project CSS is not applied (untrusted project). */
     internal fun showProjectCssNotice(show: Boolean) {
         if (show == (cssNotice != null) || unavailable) return
