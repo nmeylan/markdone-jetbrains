@@ -348,3 +348,20 @@ test('typing a Markdown delimiter over a selection wraps it and keeps the inner 
   expect(await page.evaluate(() => window.__harness.hostText('d1'))).toBe('a **~~word~~** b');
   expect(await page.evaluate(() => window.__harness.selection())).toEqual([[6, 10]]);
 });
+
+test('a dead-key delimiter over a selection wraps it and keeps the inner text selected', async ({ page, guard }) => {
+  void guard;
+  await gotoHarness(page);
+  await page.evaluate(() => window.__harness.load('d1', 'a word b'));
+  await settings(page, {});
+  await page.locator('.cm-line').first().click();
+  await page.evaluate(() => window.__harness.edit({ kind: 'select', ranges: [[2, 6]] }));
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Dead', code: 'Equal' });
+  await cdp.send('Input.imeSetComposition', { text: '~', selectionStart: 1, selectionEnd: 1 });
+  await cdp.send('Input.insertText', { text: '~' });
+  await frames(page, 2);
+  await page.evaluate(() => window.__harness.settled());
+  expect(await page.evaluate(() => window.__harness.hostText('d1'))).toBe('a ~word~ b');
+  expect(await page.evaluate(() => window.__harness.selection())).toEqual([[3, 7]]);
+});
