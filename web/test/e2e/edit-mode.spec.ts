@@ -334,3 +334,17 @@ test('focus of the editor content is reported to the IDE; search and the table-c
   await expect(page.locator('.md-table-cell-editor')).toBeFocused();
   expect((await focusReports(page)).at(-1)).toBe(false);
 });
+
+test('typing a Markdown delimiter over a selection wraps it and keeps the inner text selected', async ({ page, guard }) => {
+  void guard;
+  await gotoHarness(page);
+  await page.evaluate(() => window.__harness.load('d1', 'a word b'));
+  await settings(page, {});
+  await page.locator('.cm-line').first().click();
+  await page.evaluate(() => window.__harness.edit({ kind: 'select', ranges: [[2, 6]] }));
+  await page.keyboard.type('**~~');
+  await page.evaluate(() => window.__harness.settled());
+  expect(await page.evaluate(() => window.__harness.docText('d1'))).toBe('a **~~word~~** b');
+  expect(await page.evaluate(() => window.__harness.hostText('d1'))).toBe('a **~~word~~** b');
+  expect(await page.evaluate(() => window.__harness.selection())).toEqual([[6, 10]]);
+});

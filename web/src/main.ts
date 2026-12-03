@@ -21,6 +21,7 @@ import { markdownLanguage } from './language';
 import { drawioFileChanged, hasTableSelection, livePreview, openCellAtEvent, posAtEvent, refresh, setDarkTheme, setRenderSettings, tableAtEvent, withCurrentSettings } from './live-preview';
 import { type IdeMessage, PROTOCOL_VERSION, type PageMessage, hostFunction, validateIdeMessage } from './protocol';
 import { applyUserCss, editorTheme } from './theme';
+import { wrapSelectionInput } from './wrap-selection';
 
 const bootMs = performance.now();
 
@@ -266,6 +267,7 @@ const extensions: Extension = [
   pageEvents,
   editMode.extension,
   selectionStack,
+  wrapSelectionInput,
 ];
 
 /** Characters parsed after a restored scroll position (some screens of text). */
