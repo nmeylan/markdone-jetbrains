@@ -1913,6 +1913,16 @@ function cellEditText(view: EditorView): string {
   return edit ? view.state.doc.sliceString(edit.from, edit.to) : '';
 }
 
+/** The field's text and selection when a dead key starts a composition. */
+interface DeadKeySelection {
+  value: string;
+  start: number;
+  end: number;
+  direction: 'forward' | 'backward' | 'none';
+}
+
+const deadKeySelections = new WeakMap<HTMLTextAreaElement, DeadKeySelection>();
+
 /** The cell editor's text field, with the text of its range; focused once it is in the page, caret at the end. */
 function cellField(view: EditorView): HTMLTextAreaElement {
   const field = document.createElement('textarea');
@@ -1921,6 +1931,8 @@ function cellField(view: EditorView): HTMLTextAreaElement {
   field.addEventListener('beforeinput', (event) => onCellFieldBeforeInput(view, field, event));
   field.addEventListener('input', () => CellEditor.of(view)?.input(field));
   field.addEventListener('keydown', (event) => onCellFieldKey(view, event));
+  field.addEventListener('keydown', (event) => rememberDeadKeySelection(field, event));
+  field.addEventListener('compositionend', (event) => onCellFieldCompositionEnd(view, field, event));
   field.addEventListener('blur', () => setTimeout(() => closeWhenFocusLeft(view), 0));
   queueMicrotask(() => focusField(field));
   return field;
@@ -1996,6 +2008,30 @@ function onCellFieldBeforeInput(view: EditorView, field: HTMLTextAreaElement, ev
   const value = field.value;
   field.value = value.slice(0, start) + event.data + value.slice(start, end) + event.data + value.slice(end);
   field.setSelectionRange(start + 1, end + 1, field.selectionDirection);
+  CellEditor.of(view)?.input(field);
+}
+
+/** The browser replaces the selection with a dead key's pending char, so the selection is kept until the composition ends. */
+function rememberDeadKeySelection(field: HTMLTextAreaElement, event: KeyboardEvent): void {
+  if (event.isComposing) return;
+  const start = field.selectionStart;
+  const end = field.selectionEnd;
+  if (event.key === 'Dead' && start !== end) {
+    deadKeySelections.set(field, { value: field.value, start, end, direction: field.selectionDirection });
+  } else {
+    deadKeySelections.delete(field);
+  }
+}
+
+/** A dead-key wrap char committed over the remembered selection goes around its text; the text stays selected. */
+function onCellFieldCompositionEnd(view: EditorView, field: HTMLTextAreaElement, event: CompositionEvent): void {
+  const selection = deadKeySelections.get(field);
+  deadKeySelections.delete(field);
+  if (!selection || !isWrapInput(event.data)) return;
+  const { value, start, end } = selection;
+  if (field.value !== value.slice(0, start) + event.data + value.slice(end)) return;
+  field.value = value.slice(0, start) + event.data + value.slice(start, end) + event.data + value.slice(end);
+  field.setSelectionRange(start + 1, end + 1, selection.direction);
   CellEditor.of(view)?.input(field);
 }
 
