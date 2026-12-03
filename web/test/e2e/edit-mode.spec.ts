@@ -1,5 +1,5 @@
 import { expect, gotoHarness, test } from './fixtures';
-import { frames, sent } from './helpers';
+import { focusReports, frames, sent } from './helpers';
 
 /* L2 edit start (protocol 2.5): `doubleClickEdit` and `vim`. */
 
@@ -316,4 +316,21 @@ test('vim on: arrow keys go through Vim (visual mode selects with them)', async 
   await expect(page.locator('.md-vim-selection')).toHaveText('hello');
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('.md-vim-selection')).toHaveCount(2);
+});
+
+test('focus of the editor content is reported to the IDE; search and the table-cell editor report false', async ({ page, guard }) => {
+  void guard;
+  await gotoHarness(page);
+  await page.evaluate(() => window.__harness.load('d1', 'text\n\n| A | B |\n| - | - |\n| one | 2 |\n'));
+  await settings(page, {});
+  const line = page.locator('.cm-line').first();
+  await line.click();
+  await page.keyboard.press('Control+f');
+  await expect(page.locator('.cm-search input[name="search"]')).toBeFocused();
+  await line.click();
+  await frames(page, 2);
+  expect(await focusReports(page)).toEqual([true, false, true]);
+  await page.locator('.md-table td').first().click();
+  await expect(page.locator('.md-table-cell-editor')).toBeFocused();
+  expect((await focusReports(page)).at(-1)).toBe(false);
 });

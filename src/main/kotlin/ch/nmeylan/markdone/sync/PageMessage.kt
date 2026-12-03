@@ -53,6 +53,9 @@ sealed interface PageMessage {
 
     /** Protocol 2.4: start of the first visible line and the main selection of the page's active document. */
     data class Viewport(override val docId: String, val top: Int, val anchor: Int, val head: Int) : ForDoc
+
+    /** Protocol 2.12: the editor content of the page got ([focused]) or lost the focus. */
+    data class EditorFocus(override val docId: String, val focused: Boolean) : ForDoc
 }
 
 data class TextPatch(val start: Int, val end: Int, val text: String)
@@ -229,6 +232,10 @@ object PageMessages {
                 }
                 PageMessage.CommitsExist(docId, hashes)
             }
+            "editorFocus" -> {
+                if (!hasKeys(obj, "type", "docId", "name", "focused")) return null
+                boolean(obj, "focused")?.let { PageMessage.EditorFocus(docId, it) }
+            }
             else -> null
         }
     }
@@ -288,6 +295,11 @@ object PageMessages {
     private fun string(obj: JsonObject, key: String): String? {
         val e: JsonElement = obj.get(key) ?: return null
         return if (e.isJsonPrimitive && e.asJsonPrimitive.isString) e.asString else null
+    }
+
+    private fun boolean(obj: JsonObject, key: String): Boolean? {
+        val e: JsonElement = obj.get(key) ?: return null
+        return if (e.isJsonPrimitive && e.asJsonPrimitive.isBoolean) e.asBoolean else null
     }
 
     /** An integral JSON number that fits a Long, else `null`. */

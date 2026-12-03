@@ -47,10 +47,33 @@ export function rng(seed: number): () => number {
   };
 }
 
-/** Host messages of one kind from the harness log. */
+/**
+ * Host messages of one kind from the harness log.
+ * `editorFocus` commands are left out: they follow every click in the editor. See `focusReports`.
+ */
 export async function sent(page: Page, type: string): Promise<Record<string, unknown>[]> {
   const log = await page.evaluate(() => window.__harness.log());
-  return log.filter((e) => e.msg.type === type).map((e) => e.msg as unknown as Record<string, unknown>);
+  const messages: Record<string, unknown>[] = [];
+  for (const entry of log) {
+    const msg = entry.msg as unknown as Record<string, unknown>;
+    if (msg['type'] === type && !isFocusReport(msg)) messages.push(msg);
+  }
+  return messages;
+}
+
+function isFocusReport(msg: Record<string, unknown>): boolean {
+  return msg['type'] === 'command' && msg['name'] === 'editorFocus';
+}
+
+/** `focused` of each `editorFocus` command in the harness log, in log order. */
+export async function focusReports(page: Page): Promise<boolean[]> {
+  const log = await page.evaluate(() => window.__harness.log());
+  const reports: boolean[] = [];
+  for (const entry of log) {
+    const msg = entry.msg as unknown as Record<string, unknown>;
+    if (isFocusReport(msg)) reports.push(msg['focused'] === true);
+  }
+  return reports;
 }
 
 /*

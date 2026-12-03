@@ -143,7 +143,8 @@ export type PageMessage =
   | { type: 'command'; docId: string; name: 'tableAction'; action: TableAction; from: number; to: number; row: number; column: number; target?: number }
   | { type: 'command'; docId: string; name: 'gotoSource'; pos: number }
   | { type: 'command'; docId: string; name: 'pathsExist'; paths: string[] }
-  | { type: 'command'; docId: string; name: 'commitsExist'; hashes: string[] };
+  | { type: 'command'; docId: string; name: 'commitsExist'; hashes: string[] }
+  | { type: 'command'; docId: string; name: 'editorFocus'; focused: boolean };
 
 export type TableAction =
   | 'insertRowAbove'

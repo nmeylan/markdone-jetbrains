@@ -290,6 +290,21 @@ class SharedBrowserServiceTest : BasePlatformTestCase() {
         assertEquals(2, done)
     }
 
+    fun testEditorFocusIsTheLastReportOfThePageLoad() {
+        val a = editor("a.md")
+        val b = editor("b.md")
+        val (page, id) = openedPage(a)
+        assertFalse("No report yet", service.isEditorFocused(a))
+        page.deliver(PageMessage.EditorFocus(id, true))
+        assertTrue(service.isEditorFocused(a))
+        assertFalse("Not shown", service.isEditorFocused(b))
+        page.deliver(PageMessage.EditorFocus(id, false))
+        assertFalse(service.isEditorFocused(a))
+        page.deliver(PageMessage.EditorFocus(id, true))
+        page.ready()
+        assertFalse("The page loaded again", service.isEditorFocused(a))
+    }
+
     /** Tasks that [SharedBrowserService.runOnEdt] posts, run when the test wants (end of the EDT event). */
     private val edt = mutableListOf<() -> Unit>()
 

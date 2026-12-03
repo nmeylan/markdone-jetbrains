@@ -118,6 +118,9 @@ class SharedBrowserService : Disposable {
         // The last `viewport` per docId of this page load (protocol 2.4); a flush of the hosted editor removes its entry.
         val viewports = HashMap<String, WebEditor.Place>()
 
+        // The last `editorFocus` of this page load (protocol 2.12); false until the page reports one.
+        var editorFocused = false
+
         // The remote-images setting of the loaded page: its CSP depends on it.
         @Volatile
         var remoteImages = false
@@ -270,6 +273,14 @@ class SharedBrowserService : Disposable {
     fun undoRedo(editor: WebEditor, redo: Boolean) {
         val docId = docs[editor.document]?.docId
         sessions.firstOrNull { it.host === editor }?.syncs?.get(docId)?.undoRedo(redo)
+    }
+
+    /** Whether the editor content of the page that [editor] hosts has the focus (last `editorFocus`). */
+    fun isEditorFocused(editor: WebEditor): Boolean {
+        for (session in sessions) {
+            if (session.host === editor) return session.editorFocused
+        }
+        return false
     }
 
     /**
@@ -477,6 +488,7 @@ class SharedBrowserService : Disposable {
             is PageMessage.CommitsExist -> answerCommitsExist(session, doc, message)
             is PageMessage.GotoSource -> editorOf(session, doc)?.owner?.gotoSource(message.pos)
             is PageMessage.Viewport -> session.viewports[doc.docId] = WebEditor.Place(message.top, message.anchor, message.head)
+            is PageMessage.EditorFocus -> session.editorFocused = message.focused
         }
     }
 
@@ -658,6 +670,7 @@ class SharedBrowserService : Disposable {
     private fun onReady(session: Session) {
         // A second `ready` means the page loaded again: it has no document state.
         session.viewports.clear()
+        session.editorFocused = false
         if (session.ready) session.syncs.values.toList().forEach { it.pageGone() }
         session.ready = true
         session.themeSent = null

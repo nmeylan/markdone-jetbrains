@@ -141,6 +141,7 @@ Through `command`:
 { type: "command", docId: string, name: "gotoSource", pos: number }                      // M2: Ctrl/Cmd-click on non-link text → Source mode, caret at pos
 { type: "command", docId: string, name: "pathsExist", paths: string[] }                  // 2.6: ≤ 16 paths, each 1..200 chars; see "File paths in code"
 { type: "command", docId: string, name: "commitsExist", hashes: string[] }               // 2.10: ≤ 16 hashes, each 7..40 hex chars; see "Commit hashes in code"
+{ type: "command", docId: string, name: "editorFocus", focused: boolean }               // 2.12: editor content got/lost the focus
 ```
 
 ## IDE → page messages (`window.markdone.receive`)
@@ -205,6 +206,9 @@ Keys reach the page (verified in M0). The page keymap binds Mod-z → `command u
 Mod-Shift-z and Mod-y → `command redo` (no CodeMirror history). Before running undo/redo, Kotlin
 flushes the document (flush → patch → ack). Use `KeyboardEvent.key` (not `code`): in off-screen
 rendering `code` can be wrong (M0 finding).
+
+The page reports the focus of the editor content with `command editorFocus` (2.12); focus in the
+table-cell field, the search input or the Vim panel input reports `false`.
 
 ## Performance marks
 

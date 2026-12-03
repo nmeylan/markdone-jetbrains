@@ -182,6 +182,15 @@ const pageEvents = EditorView.domEventHandlers({
     });
     return true;
   },
+  /* The IDE runs its keymap actions in the page only while the editor content has the focus. */
+  focus() {
+    controller.command({ name: 'editorFocus', focused: true });
+    return false;
+  },
+  blur() {
+    controller.command({ name: 'editorFocus', focused: false });
+    return false;
+  },
 });
 
 /** One IDE undo stack: no CodeMirror history; undo/redo go to the IDE. */
@@ -509,5 +518,14 @@ window.markdone = {
 applyUserCss('', null);
 document.documentElement.dataset['mdStyle'] = 'default';
 document.documentElement.dataset['mdColorTheme'] = 'ide';
+/* IDE focus returning to the browser may not refocus the content DOM: report from the window too. */
+function onWindowFocus(): void {
+  if (document.activeElement === view.contentDOM) controller.command({ name: 'editorFocus', focused: true });
+}
+function onWindowBlur(): void {
+  controller.command({ name: 'editorFocus', focused: false });
+}
+window.addEventListener('focus', onWindowFocus);
+window.addEventListener('blur', onWindowBlur);
 window.addEventListener('markdone-host', onHost);
 onHost();

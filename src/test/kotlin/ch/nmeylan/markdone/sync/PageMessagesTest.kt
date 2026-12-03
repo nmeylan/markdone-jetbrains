@@ -259,6 +259,17 @@ class PageMessagesTest {
     }
 
     @Test
+    fun editorFocus() {
+        fun ef(body: String) = PageMessages.parse("command", """{"type":"command","docId":"$id","name":"editorFocus"$body}""")
+        assertEquals(PageMessage.EditorFocus(id, true), ef(""","focused":true"""))
+        assertEquals(PageMessage.EditorFocus(id, false), ef(""","focused":false"""))
+        assertNull(ef(""))
+        assertNull(ef(""","focused":1"""))
+        assertNull(ef(""","focused":"true""""))
+        assertNull(ef(""","focused":true,"extra":1"""))
+    }
+
+    @Test
     fun unknownTypeOrWrongChannel() {
         assertNull(PageMessages.parse("command", """{"type":"eval","docId":"$id","name":"toggleMode"}"""))
         assertNull(PageMessages.parse("link", """{"type":"command","docId":"$id","name":"toggleMode"}"""))
