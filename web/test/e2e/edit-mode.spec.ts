@@ -365,3 +365,54 @@ test('a dead-key delimiter over a selection wraps it and keeps the inner text se
   expect(await page.evaluate(() => window.__harness.hostText('d1'))).toBe('a ~word~ b');
   expect(await page.evaluate(() => window.__harness.selection())).toEqual([[3, 7]]);
 });
+
+test('format palette: shows above a selection, Bold toggles it, Escape hides it; hidden while the mouse selects', async ({ page, guard }) => {
+  void guard;
+  await gotoHarness(page);
+  await page.evaluate(() => window.__harness.load('d1', 'a word b\n\nsecond line of text\n'));
+  await settings(page, {});
+  const palette = page.locator('.md-format-palette');
+  await page.locator('.cm-line').first().click();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+ArrowRight');
+  await expect(palette).toBeVisible();
+  await palette.locator('.md-format-button[title="Bold"]').click();
+  await page.evaluate(() => window.__harness.settled());
+  expect(await page.evaluate(() => window.__harness.hostText('d1'))).toBe('a **word** b\n\nsecond line of text\n');
+  expect(await page.evaluate(() => window.__harness.selection())).toEqual([[4, 8]]);
+  await expect(palette).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(palette).toHaveCount(0);
+  const box = await page.locator('.cm-line:has-text("second")').boundingBox();
+  const x = box?.x ?? 0;
+  const y = (box?.y ?? 0) + (box?.height ?? 0) / 2;
+  await page.mouse.move(x + 2, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 60, y, { steps: 5 });
+  await frames(page, 2);
+  await expect(palette).toHaveCount(0);
+  await page.mouse.up();
+  await expect(palette).toBeVisible();
+});
+
+test('vim on: Bold on a visual selection formats it and Vim stays in visual mode', async ({ page, guard }) => {
+  void guard;
+  await gotoHarness(page);
+  await page.evaluate(() => window.__harness.load('d1', 'a word b\n'));
+  await settings(page, { vim: true });
+  await expect(page.locator('.cm-fat-cursor').first()).toBeAttached({ timeout: 10_000 });
+  await page.locator('.cm-line').first().click();
+  await page.keyboard.press('0');
+  await page.keyboard.press('w');
+  await page.keyboard.press('v');
+  await page.keyboard.press('e');
+  await page.locator('.md-format-palette .md-format-button[title="Bold"]').click();
+  await page.evaluate(() => window.__harness.settled());
+  expect(await page.evaluate(() => window.__harness.hostText('d1'))).toBe('a **word** b\n');
+  // In visual mode `d` deletes the selection; in Normal mode it only waits for a motion.
+  await page.keyboard.press('d');
+  await page.evaluate(() => window.__harness.settled());
+  expect(await page.evaluate(() => window.__harness.hostText('d1'))).toBe('a **** b\n');
+});

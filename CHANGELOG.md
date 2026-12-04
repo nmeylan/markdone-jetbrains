@@ -9,6 +9,8 @@
   and in HTML blocks.
 - Edit mode: typing `*`, `_`, `~`, `` ` `` or `$` with text selected puts the character around the
   selection (type it twice for bold or strikethrough), also in table cells and with dead keys.
+- Edit mode: a format palette shows above selected text, with buttons to toggle bold, italic,
+  strikethrough and inline code.
 
 ## 1.0.4
 
