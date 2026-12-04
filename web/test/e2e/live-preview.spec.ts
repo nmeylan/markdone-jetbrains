@@ -14,6 +14,12 @@ import { frames, sent } from './helpers';
 
 const caret = (page: Page, pos: number) => page.evaluate((p) => window.__harness.edit({ kind: 'cursor', from: p }), pos);
 
+/** Sends the default settings with the table cell popup off: a click on a cell opens the inline cell editor. */
+async function inlineCellEditor(page: Page): Promise<void> {
+  await page.evaluate(() => window.__harness.send({ type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: 'default', doubleClickEdit: false, formatPalette: true, tableCellPopup: false, vim: false, colorTheme: 'ide', vimrc: [] }));
+  await frames(page, 3);
+}
+
 test('every §6.8 class on inactive lines; markers only on the active line', async ({ page, guard }) => {
   void guard;
   const text = readCorpus('styles/live-preview.md');
@@ -125,6 +131,7 @@ const T_TO = TABLE_DOC.indexOf('\n\nEnd');
 test('table widget: rendered with alignment; hover buttons send tableAction; caret inside shows the source', async ({ page, guard }) => {
   void guard;
   await openHarness(page, TABLE_DOC);
+  await inlineCellEditor(page);
   await caret(page, 0);
   const wrap = page.locator('.md-table-wrap');
   await expect(page.locator('.md-table th')).toHaveText(['A', 'B']);
@@ -182,6 +189,7 @@ async function headerPoint(page: Page, text: string): Promise<{ x: number; y: nu
 test('table header drag: a drop on another header sends moveColumn; a press without movement is a click', async ({ page, guard }) => {
   void guard;
   await openHarness(page, TABLE_DOC);
+  await inlineCellEditor(page);
   await caret(page, 0);
   const a = await headerPoint(page, 'A');
   const b = await headerPoint(page, 'B');
@@ -218,6 +226,7 @@ function lineOf(page: Page, prefix: string, docId = 'd1'): Promise<string | null
 test('cell editor: typing changes only the cell, pipes are escaped, a closing pipe is never escaped; the table stays rendered', async ({ page, guard }) => {
   void guard;
   await openHarness(page, TABLE_DOC);
+  await inlineCellEditor(page);
   await caret(page, 0);
   await page.locator('.md-table td', { hasText: '2' }).click();
   const field = page.locator('.md-table-cell-editor');
@@ -242,6 +251,7 @@ test('cell editor: typing changes only the cell, pipes are escaped, a closing pi
 test('cell editor: a typed delimiter wraps the selected text, which stays selected', async ({ page, guard }) => {
   void guard;
   await openHarness(page, 'Intro\n\n| A | B |\n|---|---|\n| foo bar | x |\n');
+  await inlineCellEditor(page);
   await caret(page, 0);
   await page.locator('.md-table td', { hasText: 'foo bar' }).click();
   const field = page.locator('.md-table-cell-editor');
@@ -257,6 +267,7 @@ test('cell editor: a typed delimiter wraps the selected text, which stays select
 test('cell editor: the format palette shows inline buttons only; Bold wraps the selected text, which stays selected', async ({ page, guard }) => {
   void guard;
   await openHarness(page, 'Intro\n\n| A | B |\n|---|---|\n| a word | x |\n');
+  await inlineCellEditor(page);
   await caret(page, 0);
   await page.locator('.md-table td', { hasText: 'a word' }).click();
   const field = page.locator('.md-table-cell-editor');
@@ -276,6 +287,7 @@ test('cell editor: the format palette shows inline buttons only; Bold wraps the 
 test('cell editor: a dead-key delimiter wraps the selected text, which stays selected', async ({ page, guard }) => {
   void guard;
   await openHarness(page, 'Intro\n\n| A | B |\n|---|---|\n| foo bar | x |\n');
+  await inlineCellEditor(page);
   await caret(page, 0);
   await page.locator('.md-table td', { hasText: 'foo bar' }).click();
   const field = page.locator('.md-table-cell-editor');
@@ -294,6 +306,7 @@ test('cell editor: a dead-key delimiter wraps the selected text, which stays sel
 test('cell editor: opens over the cell without a layout change; a pasted line break becomes a space', async ({ page, guard }) => {
   void guard;
   await openHarness(page, 'Intro\n\n| A | B |\n|---|---|\n| one<br>two | x |\n| y | z |\n');
+  await inlineCellEditor(page);
   await caret(page, 0);
   const cell = page.locator('.md-table td', { hasText: 'one' });
   const table = page.locator('.md-table');
@@ -316,6 +329,7 @@ test('cell editor: opens over the cell without a layout change; a pasted line br
 test('cell editor: Mod-Z goes to the IDE; an IDE change of the cell shows in the field', async ({ page, guard }) => {
   void guard;
   await openHarness(page, TABLE_DOC);
+  await inlineCellEditor(page);
   await page.evaluate(() => (window.__harness.options.autoUndo = false));
   await caret(page, 0);
   await page.locator('.md-table td', { hasText: '2' }).click();
@@ -345,6 +359,7 @@ test('cell editor: Mod-Z goes to the IDE; an IDE change of the cell shows in the
 test('cell editor: Escape closes it with the caret out of the table; "Edit source" shows the source', async ({ page, guard }) => {
   void guard;
   await openHarness(page, TABLE_DOC);
+  await inlineCellEditor(page);
   await caret(page, 0);
   await page.locator('.md-table td', { hasText: '2' }).click();
   await expect(page.locator('.md-table-cell-editor')).toBeFocused();
@@ -378,6 +393,7 @@ test('cell editor: Escape closes it with the caret out of the table; "Edit sourc
 test('cell editor: Tab, Shift+Tab, Enter and arrows move it between cells; Tab on the last cell closes it', async ({ page, guard }) => {
   void guard;
   await openHarness(page, TABLE_DOC);
+  await inlineCellEditor(page);
   await caret(page, 0);
   const a = await headerPoint(page, 'A');
   await page.mouse.click(a.x, a.y);
@@ -433,6 +449,7 @@ function columnWidths(page: Page, column: number): Promise<number[]> {
 test('column resize: a drag on the header border sets the width in the page only; it stays across cell edits and follows the column once the host moved it', async ({ page, guard }) => {
   void guard;
   await openHarness(page, TABLE_DOC);
+  await inlineCellEditor(page);
   await caret(page, 0);
   const [start = 0] = await columnWidths(page, 0);
   // The handle under the pointer highlights the right border of its column.

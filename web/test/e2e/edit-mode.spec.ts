@@ -134,7 +134,7 @@ test('double-click edit on: a single click on a table keeps it rendered; a doubl
   await gotoHarness(page);
   const text = 'text\n\n| A | B |\n| - | - |\n| one two | 2 |\n';
   await page.evaluate((t) => window.__harness.load('d1', t), text);
-  await settings(page, { doubleClickEdit: true });
+  await settings(page, { doubleClickEdit: true, tableCellPopup: false });
   await expect(page.locator('.md-table')).toHaveCount(1);
   const cell = page.locator('.md-table td').first();
   await cell.click();
@@ -322,7 +322,7 @@ test('focus of the editor content is reported to the IDE; search and the table-c
   void guard;
   await gotoHarness(page);
   await page.evaluate(() => window.__harness.load('d1', 'text\n\n| A | B |\n| - | - |\n| one | 2 |\n'));
-  await settings(page, {});
+  await settings(page, { tableCellPopup: false });
   const line = page.locator('.cm-line').first();
   await line.click();
   await page.keyboard.press('Control+f');
