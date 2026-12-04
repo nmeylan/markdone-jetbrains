@@ -2339,6 +2339,7 @@ const cellPalette = ViewPlugin.fromClass(CellPalette);
 interface PopupPosition {
   left: number;
   top: number;
+  fieldWidth: number;
 }
 
 /**
@@ -2432,24 +2433,28 @@ class CellPopup {
     closeFromField(this.view);
   }
 
-  /** Below the edited cell, above it when the popup would end below the visible scroller; within the scroller width. */
+  /** Below the edited cell, above it when the popup would end below the visible scroller; as wide as the cell, within the scroller width. */
   private position(): PopupPosition | null {
     const edit = this.view.state.field(cellEdit, false);
     const td = edit?.popup ? editedCell(this.view, edit) : null;
-    if (td === null || this.dom === null) return null;
+    if (td === null || this.dom === null || this.field === null) return null;
     const scroller = this.view.scrollDOM;
     const box = scroller.getBoundingClientRect();
     const cell = td.getBoundingClientRect();
+    const chrome = this.dom.offsetWidth - this.field.offsetWidth;
+    const minWidth = chrome + parseFloat(getComputedStyle(this.field).minWidth);
+    const width = Math.min(Math.max(cell.width, minWidth), scroller.clientWidth - 16);
     const height = this.dom.offsetHeight;
     const top = cell.bottom + height > box.bottom ? cell.top - height : cell.bottom;
-    const left = Math.max(0, Math.min(cell.left - box.left, scroller.clientWidth - this.dom.offsetWidth));
-    return { left: left + scroller.scrollLeft, top: top - box.top + scroller.scrollTop };
+    const left = Math.max(0, Math.min(cell.left - box.left, scroller.clientWidth - width));
+    return { left: left + scroller.scrollLeft, top: top - box.top + scroller.scrollTop, fieldWidth: width - chrome };
   }
 
   private place(position: PopupPosition | null): void {
     if (position === null || this.dom === null) return;
     this.dom.style.left = `${position.left}px`;
     this.dom.style.top = `${position.top}px`;
+    if (this.field !== null) this.field.style.width = `${position.fieldWidth}px`;
     this.dom.style.opacity = '';
     this.dom.style.pointerEvents = '';
     // A selection made before the move placed the palette at the old place.

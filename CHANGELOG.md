@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.7
+
+- Edit mode: the table cell popup opens as wide as the cell and can be resized with the handle at its
+  bottom right corner.
+
 ## 1.0.6
 
 - Edit mode: in the table cell popup, Enter adds a line break. OK writes the cell.

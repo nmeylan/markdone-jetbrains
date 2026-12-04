@@ -456,7 +456,7 @@ test('cell editor: Tab, Shift+Tab, Enter and arrows move it between cells; Tab o
 
 const POPUP_DOC = 'Intro\n\n| A | B |\n|---|---|\n| a<br>b | 2 |\n';
 
-test('cell popup: a click opens it below the cell; Enter types a line break; OK writes it and text once, the column grows', async ({ page, guard }) => {
+test('cell popup: a click opens it below the cell, as wide as the cell, resizable; Enter types a line break; OK writes it and text once, the column grows', async ({ page, guard }) => {
   void guard;
   await openHarness(page, POPUP_DOC);
   await caret(page, 0);
@@ -469,9 +469,12 @@ test('cell popup: a click opens it below the cell; Enter types a line break; OK 
   await expect(field).toBeFocused();
   await expect(field).toHaveValue('a\nb');
   await expect(popup).toHaveCSS('opacity', '1');
+  await expect(field).toHaveCSS('resize', 'both');
   const cellBox = await cell.boundingBox();
   const popupBox = await popup.boundingBox();
   expect(popupBox?.y ?? 0).toBeGreaterThanOrEqual((cellBox?.y ?? 0) + (cellBox?.height ?? 0) - 1);
+  // As wide as the cell, not narrower than the field's minimum width.
+  expect(popupBox?.width ?? 0).toBeCloseTo(Math.max(cellBox?.width ?? 0, 130), 0);
   await page.keyboard.press('Enter');
   const text = `${'word '.repeat(10)}c|d${'z'.repeat(7)}`;
   await page.keyboard.type(text);
