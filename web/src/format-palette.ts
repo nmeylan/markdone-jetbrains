@@ -6,7 +6,7 @@ import { type ChangeSpec, EditorSelection, type EditorState, type Extension, typ
 import { EditorView, type Tooltip, type TooltipView, type ViewUpdate, showTooltip } from '@codemirror/view';
 
 import { awaitingDoubleClick, startDoubleClickEdit } from './edit-mode';
-import { htmlEnabled } from './live-preview';
+import { cellEditorOpen, htmlEnabled } from './live-preview';
 import { type FormatEdit, type InlineFormat, insertLink, setColor, toggleInline } from './markdown-format';
 
 interface PaletteState {
@@ -17,9 +17,17 @@ interface PaletteState {
   hidden: boolean;
 }
 
-type RangeFormat = InlineFormat | 'link';
+export type RangeFormat = InlineFormat | 'link';
 
 type ListKind = 'bullet' | 'numbered' | 'task';
+
+/** Receives the clicks of the inline buttons and of the color control. */
+export interface InlineFormatter {
+  format(format: RangeFormat): void;
+  color(color: string): void;
+  /** Gives the focus back to the text after the color panel closes. */
+  focus(): void;
+}
 
 interface InlineButton { format: RangeFormat; label: string; title: string; className: string }
 
@@ -54,7 +62,7 @@ const hidePalette = StateEffect.define<null>();
 const mouseSelecting = StateEffect.define<boolean>();
 
 function paletteVisible(state: EditorState, mouseDown: boolean): boolean {
-  return !state.selection.main.empty && !state.readOnly && !mouseDown;
+  return !state.selection.main.empty && !state.readOnly && !mouseDown && !cellEditorOpen(state);
 }
 
 function paletteTooltip(state: EditorState, mouseDown: boolean): Tooltip | null {
@@ -86,7 +94,7 @@ const paletteField = StateField.define<PaletteState>({
   provide: (field) => showTooltip.from(field, (value) => value.tooltip),
 });
 
-function rangeEdit(text: string, anchor: number, head: number, format: RangeFormat): FormatEdit {
+export function rangeEdit(text: string, anchor: number, head: number, format: RangeFormat): FormatEdit {
   if (format === 'link') return insertLink(text, anchor, head);
   return toggleInline(text, anchor, head, format);
 }
@@ -280,15 +288,79 @@ function keepEditorFocus(event: MouseEvent): void {
   event.preventDefault();
 }
 
-function inlineButton(view: EditorView, button: InlineButton): HTMLButtonElement {
+function inlineButton(formatter: InlineFormatter, button: InlineButton): HTMLButtonElement {
   const element = document.createElement('button');
   element.type = 'button';
   element.className = `md-format-button ${button.className}`;
   element.textContent = button.label;
   element.title = button.title;
   element.addEventListener('mousedown', keepEditorFocus);
-  element.addEventListener('click', () => applyFormat(view, button.format));
+  element.addEventListener('click', () => formatter.format(button.format));
   return element;
+}
+
+/** Appends the Bold, Italic, Strikethrough, Code and Link buttons to `parent`. */
+export function appendInlineButtons(parent: HTMLElement, formatter: InlineFormatter): void {
+  for (const button of INLINE_BUTTONS) parent.appendChild(inlineButton(formatter, button));
+}
+
+/** The Color button and its panel: a native color input and a hex field, applied on `change` and on Enter. */
+export class ColorControl {
+  readonly dom: HTMLElement;
+  private readonly panel: HTMLElement;
+  private readonly colorInput: HTMLInputElement;
+  private readonly hexInput: HTMLInputElement;
+
+  constructor(private readonly formatter: InlineFormatter) {
+    this.dom = document.createElement('div');
+    this.dom.className = 'md-format-color';
+    const colorButton = document.createElement('button');
+    colorButton.type = 'button';
+    colorButton.className = 'md-format-button md-format-color-button';
+    colorButton.textContent = 'A';
+    colorButton.title = 'Color';
+    colorButton.addEventListener('mousedown', keepEditorFocus);
+    colorButton.addEventListener('click', () => this.togglePanel());
+    this.panel = document.createElement('div');
+    this.panel.className = 'md-format-color-panel';
+    this.panel.hidden = true;
+    this.colorInput = document.createElement('input');
+    this.colorInput.type = 'color';
+    this.colorInput.addEventListener('change', () => this.apply(this.colorInput.value));
+    this.hexInput = document.createElement('input');
+    this.hexInput.type = 'text';
+    this.hexInput.className = 'md-format-hex';
+    this.hexInput.placeholder = '#rrggbb';
+    this.hexInput.maxLength = 7;
+    this.hexInput.addEventListener('keydown', (event) => this.onHexKey(event));
+    this.panel.append(this.colorInput, this.hexInput);
+    this.dom.append(colorButton, this.panel);
+  }
+
+  closePanel(): void {
+    this.panel.hidden = true;
+  }
+
+  private togglePanel(): void {
+    this.panel.hidden = !this.panel.hidden;
+  }
+
+  private onHexKey(event: KeyboardEvent): void {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      const value = this.hexInput.value.trim();
+      if (HEX_INPUT.test(value)) this.apply(value.startsWith('#') ? value.toLowerCase() : `#${value.toLowerCase()}`);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      this.panel.hidden = true;
+      this.formatter.focus();
+    }
+  }
+
+  private apply(color: string): void {
+    this.panel.hidden = true;
+    this.formatter.color(color);
+  }
 }
 
 function listButton(view: EditorView, button: ListButton): HTMLButtonElement {
@@ -307,14 +379,11 @@ function headingLabel(level: number): string {
 }
 
 /** The palette DOM: the header dropdown label follows the first selected line of the main range. */
-class PaletteView implements TooltipView {
+class PaletteView implements TooltipView, InlineFormatter {
   readonly dom: HTMLElement;
   private readonly headerButton: HTMLButtonElement;
   private readonly headerMenu: HTMLElement;
-  private readonly color: HTMLElement;
-  private readonly colorPanel: HTMLElement;
-  private readonly colorInput: HTMLInputElement;
-  private readonly hexInput: HTMLInputElement;
+  private readonly colorControl: ColorControl;
 
   constructor(private readonly view: EditorView) {
     this.dom = document.createElement('div');
@@ -333,34 +402,12 @@ class PaletteView implements TooltipView {
     for (let level = 0; level <= MAX_HEADING_LEVEL; level++) this.headerMenu.appendChild(this.headerItem(level));
     header.append(this.headerButton, this.headerMenu);
     this.dom.appendChild(header);
-    for (const button of INLINE_BUTTONS) this.dom.appendChild(inlineButton(view, button));
+    appendInlineButtons(this.dom, this);
     for (const button of LIST_BUTTONS) this.dom.appendChild(listButton(view, button));
-    this.color = document.createElement('div');
-    this.color.className = 'md-format-color';
-    const colorButton = document.createElement('button');
-    colorButton.type = 'button';
-    colorButton.className = 'md-format-button md-format-color-button';
-    colorButton.textContent = 'A';
-    colorButton.title = 'Color';
-    colorButton.addEventListener('mousedown', keepEditorFocus);
-    colorButton.addEventListener('click', () => this.toggleColorPanel());
-    this.colorPanel = document.createElement('div');
-    this.colorPanel.className = 'md-format-color-panel';
-    this.colorPanel.hidden = true;
-    this.colorInput = document.createElement('input');
-    this.colorInput.type = 'color';
-    this.colorInput.addEventListener('change', () => this.applyColor(this.colorInput.value));
-    this.hexInput = document.createElement('input');
-    this.hexInput.type = 'text';
-    this.hexInput.className = 'md-format-hex';
-    this.hexInput.placeholder = '#rrggbb';
-    this.hexInput.maxLength = 7;
-    this.hexInput.addEventListener('keydown', (event) => this.onHexKey(event));
-    this.colorPanel.append(this.colorInput, this.hexInput);
-    this.color.append(colorButton, this.colorPanel);
-    this.dom.appendChild(this.color);
+    this.colorControl = new ColorControl(this);
+    this.dom.appendChild(this.colorControl.dom);
     this.updateHeaderLabel(view.state);
-    this.color.hidden = !colorVisible(view.state);
+    this.colorControl.dom.hidden = !colorVisible(view.state);
   }
 
   /** Opens or closes the header menu. */
@@ -372,28 +419,19 @@ class PaletteView implements TooltipView {
     if (update.docChanged || update.selectionSet) this.updateHeaderLabel(update.state);
     // Read on each update: a settings message changes `html` with a refresh transaction only.
     const hidden = !colorVisible(update.state);
-    if (this.color.hidden !== hidden) this.color.hidden = hidden;
+    if (this.colorControl.dom.hidden !== hidden) this.colorControl.dom.hidden = hidden;
   }
 
-  private toggleColorPanel(): void {
-    this.colorPanel.hidden = !this.colorPanel.hidden;
+  format(format: RangeFormat): void {
+    applyFormat(this.view, format);
   }
 
-  private onHexKey(event: KeyboardEvent): void {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      const value = this.hexInput.value.trim();
-      if (HEX_INPUT.test(value)) this.applyColor(value.startsWith('#') ? value.toLowerCase() : `#${value.toLowerCase()}`);
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      this.colorPanel.hidden = true;
-      this.view.focus();
-    }
-  }
-
-  private applyColor(color: string): void {
-    this.colorPanel.hidden = true;
+  color(color: string): void {
     applyColor(this.view, color);
+  }
+
+  focus(): void {
+    this.view.focus();
   }
 
   private headerItem(level: number): HTMLButtonElement {
@@ -446,7 +484,7 @@ function onKeyDown(event: KeyboardEvent, view: EditorView): boolean {
 const paletteEvents = Prec.highest(EditorView.domEventHandlers({ mousedown: onMouseDown, keydown: onKeyDown }));
 
 const paletteTheme = EditorView.theme({
-  '.cm-tooltip.md-format-palette': {
+  '.cm-tooltip.md-format-palette, .md-cell-format-palette': {
     display: 'flex',
     gap: '2px',
     padding: '2px',
@@ -457,6 +495,8 @@ const paletteTheme = EditorView.theme({
     fontFamily: 'var(--md-panel-font)',
     fontSize: 'var(--md-panel-font-size)',
   },
+  // The cell editor's palette: above the top of its field, which sets `left` and `top`.
+  '.md-cell-format-palette': { position: 'absolute', zIndex: '500', transform: 'translateY(calc(-100% - 4px))' },
   '.md-format-button': {
     minWidth: '26px',
     height: '24px',
@@ -481,7 +521,7 @@ const paletteTheme = EditorView.theme({
     border: '1px solid var(--md-panel-border)',
     borderRadius: '6px',
   },
-  '.md-format-header-menu[hidden], .md-format-color[hidden], .md-format-color-panel[hidden]': { display: 'none' },
+  '.md-format-header-menu[hidden], .md-format-color[hidden], .md-format-color-panel[hidden], .md-cell-format-palette[hidden]': { display: 'none' },
   '.md-format-color': { position: 'relative' },
   '.md-format-color-button': { textDecoration: 'underline' },
   '.md-format-color-panel': {

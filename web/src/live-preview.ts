@@ -29,6 +29,8 @@ import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate
 import type { SyntaxNode, SyntaxNodeRef } from '@lezer/common';
 
 import { awaitingDoubleClick, endDoubleClickEdit } from './edit-mode';
+import { ColorControl, type InlineFormatter, type RangeFormat, appendInlineButtons, rangeEdit } from './format-palette';
+import { type FormatEdit, setColor } from './markdown-format';
 import { docIdFacet } from './controller';
 import { DEFAULT_PATTERN, type DrawioRef, parseDrawioRef } from './drawio-ref';
 import { Lru, hash53, heavyStats, keyOf, lazy } from './heavy/cache';
@@ -305,6 +307,7 @@ const TABLE_BUTTON = 'md-table-btn';
 
 /** Class of the cell editor's text field. */
 const CELL_EDITOR = 'md-table-cell-editor';
+const CELL_PALETTE = 'md-cell-format-palette';
 
 /** Class of the hidden cell content under the cell editor: it keeps the cell size while the editor is open. */
 const CELL_HIDDEN = 'md-table-cell-hidden';
@@ -1653,6 +1656,11 @@ const cellEdit = StateField.define<CellEdit | null>({
   },
 });
 
+/** True while the table cell editor is open. */
+export function cellEditorOpen(state: EditorState): boolean {
+  return state.field(cellEdit, false) != null;
+}
+
 /* ---------- Column widths set with the pointer: page memory only, the document does not change ---------- */
 
 /**
@@ -1939,9 +1947,131 @@ function cellField(view: EditorView): HTMLTextAreaElement {
   field.addEventListener('keydown', (event) => rememberDeadKeySelection(field, event));
   field.addEventListener('compositionend', (event) => onCellFieldCompositionEnd(view, field, event));
   field.addEventListener('blur', () => setTimeout(() => closeWhenFocusLeft(view), 0));
+  field.addEventListener('select', () => updateCellPalette(view, field));
+  field.addEventListener('keyup', () => updateCellPalette(view, field));
+  field.addEventListener('mouseup', () => updateCellPalette(view, field));
   queueMicrotask(() => focusField(field));
   return field;
 }
+
+function updateCellPalette(view: EditorView, field: HTMLTextAreaElement): void {
+  view.plugin(cellPalette)?.check(field);
+}
+
+/** Writes a format edit of the field value into the field and the cell; the edit's selection is kept. */
+function applyCellFormat(view: EditorView, field: HTMLTextAreaElement, edit: FormatEdit): void {
+  for (let index = edit.changes.length - 1; index >= 0; index--) {
+    const change = edit.changes[index] as FormatEdit['changes'][number];
+    field.setRangeText(change.insert, change.from, change.to);
+  }
+  field.setSelectionRange(Math.min(edit.anchor, edit.head), Math.max(edit.anchor, edit.head), edit.anchor > edit.head ? 'backward' : 'forward');
+  CellEditor.of(view)?.input(field);
+}
+
+function fieldAnchor(field: HTMLTextAreaElement): number {
+  return field.selectionDirection === 'backward' ? field.selectionEnd : field.selectionStart;
+}
+
+function fieldHead(field: HTMLTextAreaElement): number {
+  return field.selectionDirection === 'backward' ? field.selectionStart : field.selectionEnd;
+}
+
+/** A span renders only with both tags on one line. */
+function selectionHasLineFeed(field: HTMLTextAreaElement): boolean {
+  const lineFeed = field.value.indexOf('\n', field.selectionStart);
+  return lineFeed !== -1 && lineFeed < field.selectionEnd;
+}
+
+/**
+ * The format palette of the cell editor: inline buttons only, above the top of the field while its
+ * selection is not empty. Built at its first use; a scroll hides it until the next selection check.
+ */
+class CellPalette implements InlineFormatter {
+  private dom: HTMLElement | null = null;
+  private colorControl: ColorControl | null = null;
+  private field: HTMLTextAreaElement | null = null;
+  private row = -1;
+  private column = -1;
+
+  constructor(readonly view: EditorView) {
+    view.scrollDOM.addEventListener('scroll', this, { passive: true });
+  }
+
+  /** A scroll of the editor. */
+  handleEvent(): void {
+    this.hide();
+  }
+
+  /** Shows the palette above `field` when its selection is not empty, else hides it. */
+  check(field: HTMLTextAreaElement): void {
+    const edit = this.view.state.field(cellEdit, false);
+    if (!edit || field.selectionStart === field.selectionEnd) {
+      this.hide();
+      return;
+    }
+    const dom = this.dom ?? this.build();
+    this.field = field;
+    this.row = edit.row;
+    this.column = edit.column;
+    (this.colorControl as ColorControl).dom.hidden = !htmlEnabled() || selectionHasLineFeed(field);
+    const fieldBox = field.getBoundingClientRect();
+    const box = this.view.dom.getBoundingClientRect();
+    dom.style.left = `${fieldBox.left - box.left}px`;
+    dom.style.top = `${fieldBox.top - box.top}px`;
+    dom.hidden = false;
+  }
+
+  /** The palette closes with the cell editor and when the editor moves to another cell. */
+  update(update: ViewUpdate): void {
+    if (this.field === null) return;
+    const edit = update.state.field(cellEdit, false);
+    if (!edit || edit.row !== this.row || edit.column !== this.column) this.hide();
+  }
+
+  format(format: RangeFormat): void {
+    const field = this.field;
+    if (field === null) return;
+    applyCellFormat(this.view, field, rangeEdit(field.value, fieldAnchor(field), fieldHead(field), format));
+    this.check(field);
+  }
+
+  color(color: string): void {
+    const field = this.field;
+    if (field === null) return;
+    applyCellFormat(this.view, field, setColor(field.value, fieldAnchor(field), fieldHead(field), color));
+    field.focus();
+    this.check(field);
+  }
+
+  focus(): void {
+    this.field?.focus();
+  }
+
+  destroy(): void {
+    this.view.scrollDOM.removeEventListener('scroll', this);
+    this.dom?.remove();
+  }
+
+  private build(): HTMLElement {
+    const dom = document.createElement('div');
+    dom.className = `md-format-palette ${CELL_PALETTE}`;
+    appendInlineButtons(dom, this);
+    this.colorControl = new ColorControl(this);
+    dom.appendChild(this.colorControl.dom);
+    this.view.dom.appendChild(dom);
+    this.dom = dom;
+    return dom;
+  }
+
+  private hide(): void {
+    this.field = null;
+    if (this.dom === null || this.dom.hidden) return;
+    this.dom.hidden = true;
+    (this.colorControl as ColorControl).closePanel();
+  }
+}
+
+const cellPalette = ViewPlugin.fromClass(CellPalette);
 
 function focusField(field: HTMLTextAreaElement): void {
   if (!field.isConnected) return;
@@ -2432,7 +2562,7 @@ function clicks(command: (c: Command) => void): Extension {
 /** A pointer down anywhere but in the cell editor or on a table cell closes the cell editor (a cell press moves it). */
 function closeOnPointerDown(view: EditorView, target: EventTarget | null): void {
   if (!view.state.field(cellEdit, false)) return;
-  if (target instanceof Element && (target.closest(`.${CELL_EDITOR}`) || (target.closest('.md-table-wrap [data-row]') && !target.closest(`.${TABLE_BUTTON}`)))) return;
+  if (target instanceof Element && (target.closest(`.${CELL_EDITOR}`) || target.closest(`.${CELL_PALETTE}`) || (target.closest('.md-table-wrap [data-row]') && !target.closest(`.${TABLE_BUTTON}`)))) return;
   CellEditor.of(view)?.close();
 }
 
@@ -2476,5 +2606,5 @@ const codeLinksPlugin = ViewPlugin.fromClass(
 );
 
 export function livePreview(command: (c: Command) => void): Extension {
-  return [cellEdit, columnWidths, pageCommand.of(command), cellEditCloser, inlinePlugin, tableField, windowPlugin, codeLinksPlugin, clicks(command)];
+  return [cellEdit, columnWidths, pageCommand.of(command), cellEditCloser, cellPalette, inlinePlugin, tableField, windowPlugin, codeLinksPlugin, clicks(command)];
 }

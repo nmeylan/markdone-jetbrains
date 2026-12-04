@@ -254,6 +254,25 @@ test('cell editor: a typed delimiter wraps the selected text, which stays select
   expect(await page.evaluate(() => window.__harness.hostText('d1'))).toBe('Intro\n\n| A | B |\n|---|---|\n| foo *bar* | x |\n');
 });
 
+test('cell editor: the format palette shows inline buttons only; Bold wraps the selected text, which stays selected', async ({ page, guard }) => {
+  void guard;
+  await openHarness(page, 'Intro\n\n| A | B |\n|---|---|\n| a word | x |\n');
+  await caret(page, 0);
+  await page.locator('.md-table td', { hasText: 'a word' }).click();
+  const field = page.locator('.md-table-cell-editor');
+  await expect(field).toBeFocused();
+  for (let index = 0; index < 4; index++) await page.keyboard.press('Shift+ArrowLeft');
+  const palette = page.locator('.md-cell-format-palette');
+  await expect(palette).toBeVisible();
+  await expect(palette.locator('.md-format-button[title="Header"], .md-format-button[title="Bullet list"], .md-format-button[title="Numbered list"], .md-format-button[title="Task list"]')).toHaveCount(0);
+  await palette.locator('.md-format-button[title="Bold"]').click();
+  await expect(field).toHaveValue('a **word**');
+  await expect(field).toBeFocused();
+  expect(await field.evaluate((element: HTMLTextAreaElement) => [element.selectionStart, element.selectionEnd])).toEqual([4, 8]);
+  await page.evaluate(() => window.__harness.settled());
+  expect(await page.evaluate(() => window.__harness.hostText('d1'))).toBe('Intro\n\n| A | B |\n|---|---|\n| a **word** | x |\n');
+});
+
 test('cell editor: a dead-key delimiter wraps the selected text, which stays selected', async ({ page, guard }) => {
   void guard;
   await openHarness(page, 'Intro\n\n| A | B |\n|---|---|\n| foo bar | x |\n');
