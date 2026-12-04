@@ -349,3 +349,11 @@ test('inline: decorations are bounded by the visible range, not the document', a
   expect(large.kbd).toBeLessThan(small.kbd * 2 + 20);
   expect(large.nodes).toBeLessThan(small.nodes * 3 + 500);
 });
+
+test('inline: a color span in a table cell renders its color; the tags are hidden', async ({ page, guard }) => {
+  void guard;
+  await openHarness(page, 'Intro\n\n| a | b |\n|---|---|\n| one <span style="color:#00ff00">two</span> | x |\n');
+  const cell = page.locator('.md-table td').first();
+  await expect(cell).toHaveText('one two');
+  await expect(cell.locator('span', { hasText: 'two' })).toHaveCSS('color', 'rgb(0, 255, 0)');
+});

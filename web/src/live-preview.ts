@@ -394,9 +394,10 @@ function editingAt(editing: EditingCell | null, row: number, column: number): bo
 /** DOM of one rendered piece of cell text. */
 function segmentNode(segment: Segment, docId: string): Node {
   if ('br' in segment) return document.createElement('br');
-  if (!segment.cls) return document.createTextNode(segment.text);
+  if (!segment.cls && segment.style === undefined) return document.createTextNode(segment.text);
   const span = document.createElement('span');
   span.className = segment.cls;
+  if (segment.style !== undefined) span.style.cssText = segment.style;
   span.textContent = segment.text;
   // Path and commit code: `md-path`/`md-commit` once the IDE said it exists (`codeLinksPlugin` updates it later).
   if (segment.cls.split(' ').includes('md-code')) {

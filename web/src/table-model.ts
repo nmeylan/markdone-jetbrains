@@ -12,12 +12,14 @@ import type { Command, TableAction } from './protocol';
 export type Align = 'left' | 'center' | 'right' | '';
 
 /** A piece of rendered cell text with the classes of its inline formatting, or a `<br>` line break. */
-export type Segment = { text: string; cls: string } | { br: true };
+export type Segment = { text: string; cls: string; style?: string } | { br: true };
 
 /** Inline HTML of a cell: constructs by the start of their tags, and the class of the pair being read. */
 interface CellHtml {
   tags: Map<number, InlineHtml>;
   cls: string;
+  /** Checked color style of the `<span style>` or `<font color>` pair being read (`colorStyle`). */
+  style?: string;
 }
 
 export interface CellModel {
@@ -65,8 +67,9 @@ function segments(node: SyntaxNode, text: (from: number, to: number) => string, 
     if (!t) return;
     c = join(c, html.cls);
     const last = out[out.length - 1];
-    if (last && !('br' in last) && last.cls === c) last.text += t;
-    else out.push({ text: t, cls: c });
+    if (last && !('br' in last) && last.cls === c && last.style === html.style) last.text += t;
+    else if (html.style === undefined) out.push({ text: t, cls: c });
+    else out.push({ text: t, cls: c, style: html.style });
   };
   if (node.name === 'InlineCode') {
     const marks = node.getChildren('CodeMark');
@@ -92,8 +95,13 @@ function segments(node: SyntaxNode, text: (from: number, to: number) => string, 
       if (h?.kind === 'br') out.push({ br: true });
       else if (h?.kind === 'anchor') {
         if (child.from === h.open.from) out.push({ text: '', cls: join(cls, 'md-html-anchor') });
-      } else if (h && child.from === h.open.from) html.cls = h.kind === 'link' ? 'md-link' : h.kind === 'mark' ? h.cls : '';
-      else html.cls = '';
+      } else if (h && child.from === h.open.from) {
+        html.cls = h.kind === 'link' ? 'md-link' : h.kind === 'mark' ? h.cls : '';
+        html.style = h.kind === 'mark' ? h.style : undefined;
+      } else {
+        html.cls = '';
+        html.style = undefined;
+      }
     } else {
       segments(child, text, join(cls, CLASSES[child.name]), out, html);
     }
