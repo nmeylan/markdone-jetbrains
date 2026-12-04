@@ -557,6 +557,58 @@
   .md-table-cell-hidden {
     visibility: hidden;
   }
+  /* Notes list: fixed at the top right of the editor, outside the scroller, under the search panel and tooltips. */
+  .md-notes {
+    position: absolute;
+    z-index: 250;
+    top: 8px;
+    right: 20px;
+    width: 280px;
+    max-height: 50%;
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--md-panel-border);
+    border-radius: 4px;
+    background: var(--md-panel-bg);
+    color: var(--md-panel-fg);
+    font: var(--md-panel-font-size) var(--md-panel-font);
+  }
+  .md-notes[hidden] {
+    display: none;
+  }
+  .md-notes-toggle {
+    padding: 4px 8px;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .md-notes-list {
+    overflow-y: auto;
+  }
+  .md-notes-collapsed .md-notes-list {
+    display: none;
+  }
+  .md-notes-entry {
+    display: flex;
+    gap: 8px;
+    padding: 2px 8px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .md-notes-entry:hover {
+    background: var(--md-panel-hover-bg);
+  }
+  .md-notes-line {
+    color: var(--md-marker);
+    flex: none;
+  }
+  .md-notes-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 
   /* Math (KaTeX), Mermaid diagrams, code highlighting. */
   /*

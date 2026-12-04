@@ -21,6 +21,7 @@ import { runEditorAction, selectionStack } from './intellij-actions';
 import { markdownLanguage } from './language';
 import { cellPopupHistory, drawioFileChanged, hasTableSelection, livePreview, openCellAtEvent, posAtEvent, refresh, setDarkTheme, setRenderSettings, setTableCellPopupEnabled, tableAtEvent, withCurrentSettings } from './live-preview';
 import { noteSettingsChanged, notes, setNoteSettings } from './notes';
+import { notesPanel } from './notes-panel';
 import { type HistoryActionId, type IdeMessage, PROTOCOL_VERSION, type PageMessage, hostFunction, validateIdeMessage } from './protocol';
 import { applyUserCss, editorTheme } from './theme';
 import { wrapSelectionInput } from './wrap-selection';
@@ -269,6 +270,7 @@ const extensions: Extension = [
   pageEvents,
   formatPalette,
   notes,
+  notesPanel,
   editMode.extension,
   selectionStack,
   wrapSelectionInput,

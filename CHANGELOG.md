@@ -2,6 +2,8 @@
 
 ## 1.0.5
 
+- Notes: a list of your quotes (">" lines) at the top right; a click goes to the note. It can be
+  turned off in the settings.
 - Notes: a quote that starts with l12, rl-3 or rl+3 colours the lines it refers to (colour in the CSS
   variables dialog, can be turned off in the settings).
 - Edit mode: a click on a table cell opens a larger text field below the cell. Shift+Enter adds a line

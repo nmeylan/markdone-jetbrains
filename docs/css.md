@@ -204,7 +204,16 @@ markers are visible (class `md-marker`); on other lines they are hidden or repla
 | `.md-mermaid-error` | Widget | A Mermaid fence that does not render; the message is in `.md-mermaid-message` |
 | `.md-drawio` | Widget | A draw.io diagram: `.md-drawio-header` (path and page, click shows the source) above `.md-drawio-body` with the sandboxed `iframe.md-drawio-frame`. The diagram itself is in the frame and cannot be styled |
 | `.md-drawio-message` | Widget | Text in `.md-drawio-body` instead of a frame: `.md-drawio-pending` (waiting for data or a free frame), `.md-drawio-error` (file missing, too large, not draw.io, page not found, viewer error) |
+| `.md-notes` | Panel | Notes list, fixed at the top right of the editor; hidden when the document has no note or the list is off in the settings |
+| `.md-notes-collapsed` | Panel | `.md-notes` while the list is collapsed (only the header shows) |
+| `.md-notes-toggle` | Panel | Header button `Notes (n)`; a click collapses or expands the list |
+| `.md-notes-list` | Panel | List of the entries, scrolls when it is higher than the panel |
+| `.md-notes-entry` | Panel | One note; a click goes to the note |
+| `.md-notes-line` | Panel | Line label of an entry: `L12`, or `L12–L22` when the note has a range |
+| `.md-notes-text` | Panel | First line text of the note, cut with an ellipsis |
 | `.hljs-*` | Inline | Code highlighting tokens in `.md-codeblock` lines (highlight.js scope names, for example `.hljs-keyword`, `.hljs-string`). Colours: the `--md-code-*` variables |
+
+Project CSS can move the notes panel, for example `.md-notes { left: 20px; right: auto; }`.
 
 KaTeX's own CSS (`.katex …`) is not in a layer. Mermaid writes its styles into each diagram's
 `<svg>`, not in a layer, as rules scoped to the diagram's id (`#markdone-mermaid-<n> …`); the page

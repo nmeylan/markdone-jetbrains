@@ -396,6 +396,16 @@ function replacesNotes(update: ViewUpdate): boolean {
   return false;
 }
 
+/** True when the notes were replaced, scanned or a note setting changed: the panel syncs on these only. */
+export function notesUpdated(update: ViewUpdate): boolean {
+  for (const transaction of update.transactions) {
+    for (const effect of transaction.effects) {
+      if (effect.is(setNotes) || effect.is(notesScanned) || effect.is(noteSettingsChanged)) return true;
+    }
+  }
+  return false;
+}
+
 const noteRangeLine = Decoration.line({ class: 'md-note-range' });
 
 /** Spans are merged only when the notes are replaced; between scans they are mapped through the edits. */
