@@ -47,6 +47,7 @@ class MdSettings : SimplePersistentStateComponent<MdSettings.SettingsState>(Sett
         var drawioPattern by string(DEFAULT_DRAWIO_PATTERN)
         var html by property(true)
         var doubleClickEdit by property(false)
+        var formatPalette by property(true)
         var vim by property(false)
         var openInEditMode by property(false)
         var intellijKeymap by property(true)
@@ -173,6 +174,15 @@ class MdSettings : SimplePersistentStateComponent<MdSettings.SettingsState>(Sett
         set(value) {
             if (value == doubleClickEdit) return
             state.doubleClickEdit = value
+            changed()
+        }
+
+    /** On: a toolbar above the selection formats the selected text. */
+    var formatPalette: Boolean
+        get() = state.formatPalette
+        set(value) {
+            if (value == formatPalette) return
+            state.formatPalette = value
             changed()
         }
 

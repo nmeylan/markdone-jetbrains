@@ -11,7 +11,7 @@ import { frames } from './helpers';
  * guard fails a test on any CSP violation of the page and any request outside https://markdone.local/.
  */
 
-const SETTINGS = { type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: 'default', doubleClickEdit: false, vim: false, colorTheme: 'ide', vimrc: [] } as const;
+const SETTINGS = { type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: 'default', doubleClickEdit: false, formatPalette: true, vim: false, colorTheme: 'ide', vimrc: [] } as const;
 const THEME = { type: 'theme', fontFamily: 'Arial', fontSizePx: 14, zoom: 1 } as const;
 
 const asset = (name: string): string => readFileSync(fileURLToPath(new URL(`./assets/drawio/${name}`, import.meta.url)), 'utf8');

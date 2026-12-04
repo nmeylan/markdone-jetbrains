@@ -3,9 +3,9 @@ import { focusReports, frames, sent } from './helpers';
 
 /* L2 edit start (protocol 2.5): `doubleClickEdit` and `vim`. */
 
-const SETTINGS = { type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: 'default', doubleClickEdit: false, vim: false, colorTheme: 'ide', vimrc: [] } as const;
+const SETTINGS = { type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: 'default', doubleClickEdit: false, formatPalette: true, vim: false, colorTheme: 'ide', vimrc: [] } as const;
 
-async function settings(page: import('@playwright/test').Page, s: { doubleClickEdit?: boolean; vim?: boolean; html?: boolean; vimrc?: { mode: string; remap: boolean; lhs: string; rhs: string }[] }) {
+async function settings(page: import('@playwright/test').Page, s: { doubleClickEdit?: boolean; formatPalette?: boolean; vim?: boolean; html?: boolean; vimrc?: { mode: string; remap: boolean; lhs: string; rhs: string }[] }) {
   await page.evaluate((m) => window.__harness.send(m), { ...SETTINGS, ...s });
   await frames(page, 3);
 }
@@ -394,6 +394,20 @@ test('format palette: shows above a selection, Bold toggles it, Escape hides it;
   await frames(page, 2);
   await expect(palette).toHaveCount(0);
   await page.mouse.up();
+  await expect(palette).toBeVisible();
+});
+
+test('format palette setting: off, a selection shows no palette; on, it shows', async ({ page, guard }) => {
+  void guard;
+  await gotoHarness(page);
+  await page.evaluate(() => window.__harness.load('d1', 'a word b\n'));
+  await settings(page, { formatPalette: false });
+  const palette = page.locator('.md-format-palette');
+  await page.evaluate(() => window.__harness.edit({ kind: 'select', ranges: [[2, 6]] }));
+  await frames(page, 2);
+  await expect(palette).toHaveCount(0);
+  await settings(page, { formatPalette: true });
+  await page.evaluate(() => window.__harness.edit({ kind: 'select', ranges: [[2, 6]] }));
   await expect(palette).toBeVisible();
 });
 

@@ -29,7 +29,7 @@ import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate
 import type { SyntaxNode, SyntaxNodeRef } from '@lezer/common';
 
 import { awaitingDoubleClick, endDoubleClickEdit } from './edit-mode';
-import { ColorControl, type InlineFormatter, type RangeFormat, appendInlineButtons, rangeEdit } from './format-palette';
+import { ColorControl, type InlineFormatter, type RangeFormat, appendInlineButtons, formatPaletteEnabled, rangeEdit } from './format-palette';
 import { type FormatEdit, setColor } from './markdown-format';
 import { docIdFacet } from './controller';
 import { DEFAULT_PATTERN, type DrawioRef, parseDrawioRef } from './drawio-ref';
@@ -2005,7 +2005,7 @@ class CellPalette implements InlineFormatter {
   /** Shows the palette above `field` when its selection is not empty, else hides it. */
   check(field: HTMLTextAreaElement): void {
     const edit = this.view.state.field(cellEdit, false);
-    if (!edit || field.selectionStart === field.selectionEnd) {
+    if (!edit || !formatPaletteEnabled() || field.selectionStart === field.selectionEnd) {
       this.hide();
       return;
     }

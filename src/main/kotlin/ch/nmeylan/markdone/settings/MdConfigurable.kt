@@ -124,6 +124,10 @@ class MdConfigurable(private val project: Project) : BoundConfigurable(DISPLAY_N
                         .comment("The page is editable only after a double-click. Escape or leaving the page ends the edit.")
                 }
                 row {
+                    checkBox("Show the format palette on selection").bindSelected(settings::formatPalette)
+                        .comment("A toolbar above the selected text formats it (bold, italic, lists, color...).")
+                }
+                row {
                     checkBox("Use the IntelliJ keymap").bindSelected(settings::intellijKeymap)
                         .comment("Caret moves, selection, duplicate, delete, join and move line use your IDE shortcuts. Not with Vim key bindings.")
                 }

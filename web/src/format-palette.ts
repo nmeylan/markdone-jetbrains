@@ -61,8 +61,19 @@ const HEX_INPUT = /^#?[0-9a-fA-F]{6}$/;
 const hidePalette = StateEffect.define<null>();
 const mouseSelecting = StateEffect.define<boolean>();
 
+/** The `formatPalette` setting: off, no palette shows (main editor and cell editor). */
+let paletteEnabled = true;
+
+export function setFormatPaletteEnabled(enabled: boolean): void {
+  paletteEnabled = enabled;
+}
+
+export function formatPaletteEnabled(): boolean {
+  return paletteEnabled;
+}
+
 function paletteVisible(state: EditorState, mouseDown: boolean): boolean {
-  return !state.selection.main.empty && !state.readOnly && !mouseDown && !cellEditorOpen(state);
+  return paletteEnabled && !state.selection.main.empty && !state.readOnly && !mouseDown && !cellEditorOpen(state);
 }
 
 function paletteTooltip(state: EditorState, mouseDown: boolean): Tooltip | null {
