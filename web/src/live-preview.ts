@@ -2006,17 +2006,22 @@ function cellField(view: EditorView): HTMLTextAreaElement {
   const field = document.createElement('textarea');
   field.className = CELL_EDITOR;
   field.value = cellEditText(view);
-  field.addEventListener('beforeinput', (event) => onCellFieldBeforeInput(view, field, event));
+  listenForFormats(view, field);
   field.addEventListener('input', () => CellEditor.of(view)?.input(field));
   field.addEventListener('keydown', (event) => onCellFieldKey(view, event));
+  field.addEventListener('blur', () => setTimeout(() => closeWhenFocusLeft(view), 0));
+  queueMicrotask(() => focusField(field));
+  return field;
+}
+
+/** Palette and wrap-char listeners shared by the inline field and the popup field. */
+function listenForFormats(view: EditorView, field: HTMLTextAreaElement): void {
+  field.addEventListener('beforeinput', (event) => onCellFieldBeforeInput(view, field, event));
   field.addEventListener('keydown', (event) => rememberDeadKeySelection(field, event));
   field.addEventListener('compositionend', (event) => onCellFieldCompositionEnd(view, field, event));
-  field.addEventListener('blur', () => setTimeout(() => closeWhenFocusLeft(view), 0));
   field.addEventListener('select', () => updateCellPalette(view, field));
   field.addEventListener('keyup', () => updateCellPalette(view, field));
   field.addEventListener('mouseup', () => updateCellPalette(view, field));
-  queueMicrotask(() => focusField(field));
-  return field;
 }
 
 function updateCellPalette(view: EditorView, field: HTMLTextAreaElement): void {
@@ -2025,12 +2030,50 @@ function updateCellPalette(view: EditorView, field: HTMLTextAreaElement): void {
 
 /** Writes a format edit of the field value into the field and the cell; the edit's selection is kept. */
 function applyCellFormat(view: EditorView, field: HTMLTextAreaElement, edit: FormatEdit): void {
-  for (let index = edit.changes.length - 1; index >= 0; index--) {
-    const change = edit.changes[index] as FormatEdit['changes'][number];
-    field.setRangeText(change.insert, change.from, change.to);
+  if (inCellPopup(field)) {
+    insertInPopup(field, formattedValue(field.value, edit));
+  } else {
+    for (let index = edit.changes.length - 1; index >= 0; index--) {
+      const change = edit.changes[index] as FormatEdit['changes'][number];
+      field.setRangeText(change.insert, change.from, change.to);
+    }
   }
   field.setSelectionRange(Math.min(edit.anchor, edit.head), Math.max(edit.anchor, edit.head), edit.anchor > edit.head ? 'backward' : 'forward');
   CellEditor.of(view)?.input(field);
+}
+
+/** `value` with the changes of `edit`. */
+function formattedValue(value: string, edit: FormatEdit): string {
+  let result = value;
+  for (let index = edit.changes.length - 1; index >= 0; index--) {
+    const change = edit.changes[index] as FormatEdit['changes'][number];
+    result = result.slice(0, change.from) + change.insert + result.slice(change.to);
+  }
+  return result;
+}
+
+function inCellPopup(field: HTMLTextAreaElement): boolean {
+  return field.parentElement?.classList.contains(CELL_POPUP) === true;
+}
+
+/** Sets the field value: in the popup, as one browser edit of the changed part, so the field's own undo restores it. */
+function setCellFieldValue(field: HTMLTextAreaElement, value: string): void {
+  if (inCellPopup(field)) insertInPopup(field, value);
+  else field.value = value;
+}
+
+/** Replaces the part of the popup field that differs from `value` with one recorded `insertText`. */
+function insertInPopup(field: HTMLTextAreaElement, value: string): void {
+  const old = field.value;
+  const shortest = Math.min(old.length, value.length);
+  let prefix = 0;
+  while (prefix < shortest && old.charCodeAt(prefix) === value.charCodeAt(prefix)) prefix++;
+  let suffix = 0;
+  while (suffix < shortest - prefix && old.charCodeAt(old.length - 1 - suffix) === value.charCodeAt(value.length - 1 - suffix)) suffix++;
+  if (document.activeElement !== field) field.focus({ preventScroll: true });
+  field.setSelectionRange(prefix, old.length - suffix);
+  const insert = value.slice(prefix, value.length - suffix);
+  document.execCommand(insert === '' ? 'delete' : 'insertText', false, insert);
 }
 
 function fieldAnchor(field: HTMLTextAreaElement): number {
@@ -2232,7 +2275,7 @@ class CellPalette implements InlineFormatter {
   }
 
   private applyRendered(selection: RenderedCellSelection, action: PaletteAction): void {
-    const field = this.view.dom.querySelector<HTMLTextAreaElement>(`.${CELL_EDITOR}`);
+    const field = this.view.dom.querySelector<HTMLTextAreaElement>(`td .${CELL_EDITOR}`);
     if (field === null) return;
     const start = sourceStart(selection, field.value);
     if (start === -1) return;
@@ -2353,12 +2396,7 @@ class CellPopup {
     const field = document.createElement('textarea');
     field.className = CELL_EDITOR;
     field.addEventListener('keydown', (event) => this.onKey(event));
-    field.addEventListener('beforeinput', (event) => onCellFieldBeforeInput(this.view, field, event));
-    field.addEventListener('keydown', (event) => rememberDeadKeySelection(field, event));
-    field.addEventListener('compositionend', (event) => onCellFieldCompositionEnd(this.view, field, event));
-    field.addEventListener('select', () => updateCellPalette(this.view, field));
-    field.addEventListener('keyup', () => updateCellPalette(this.view, field));
-    field.addEventListener('mouseup', () => updateCellPalette(this.view, field));
+    listenForFormats(this.view, field);
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = 'OK';
@@ -2488,7 +2526,7 @@ function onCellFieldBeforeInput(view: EditorView, field: HTMLTextAreaElement, ev
   if (event.inputType !== 'insertText' || event.isComposing || event.data === null || !isWrapInput(event.data) || start === end) return;
   event.preventDefault();
   const value = field.value;
-  field.value = value.slice(0, start) + event.data + value.slice(start, end) + event.data + value.slice(end);
+  setCellFieldValue(field, value.slice(0, start) + event.data + value.slice(start, end) + event.data + value.slice(end));
   field.setSelectionRange(start + 1, end + 1, field.selectionDirection);
   CellEditor.of(view)?.input(field);
 }
@@ -2512,7 +2550,7 @@ function onCellFieldCompositionEnd(view: EditorView, field: HTMLTextAreaElement,
   if (!selection || !isWrapInput(event.data)) return;
   const { value, start, end } = selection;
   if (field.value !== value.slice(0, start) + event.data + value.slice(end)) return;
-  field.value = value.slice(0, start) + event.data + value.slice(start, end) + event.data + value.slice(end);
+  setCellFieldValue(field, value.slice(0, start) + event.data + value.slice(start, end) + event.data + value.slice(end));
   field.setSelectionRange(start + 1, end + 1, selection.direction);
   CellEditor.of(view)?.input(field);
 }

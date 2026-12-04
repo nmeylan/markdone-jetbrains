@@ -520,6 +520,34 @@ test('cell popup: Enter with no typing writes nothing; an IDE change of the cell
   expect(await page.evaluate(() => window.__harness.hostText('d1'))).toBe(doc.replace('x |', 'z |'));
 });
 
+test('cell popup: Bold on the cell palette changes its text only; Mod-Z undoes it; OK writes the cell', async ({ page, guard }) => {
+  void guard;
+  const doc = 'Intro\n\n| A | B |\n|---|---|\n| abc | x |\n';
+  await openHarness(page, doc);
+  await caret(page, 0);
+  const popup = page.locator('.md-cell-popup');
+  const field = popup.locator('.md-table-cell-editor');
+  await page.locator('.md-table td', { hasText: 'abc' }).click();
+  await expect(field).toBeFocused();
+  // The palette is placed above the field: the popup is at its place below the cell first.
+  await frames(page, 2);
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Shift+ArrowLeft');
+  const palette = page.locator('.md-cell-format-palette');
+  await palette.locator('.md-format-button[title="Bold"]').click();
+  await expect(field).toHaveValue('a**b**c');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(field).toHaveValue('abc');
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect(field).toHaveValue('a**b**c');
+  await page.evaluate(() => window.__harness.settled());
+  expect(await page.evaluate(() => window.__harness.docText('d1'))).toBe(doc);
+  await popup.getByRole('button', { name: 'OK' }).click();
+  await expect(popup).toBeHidden();
+  await page.evaluate(() => window.__harness.settled());
+  expect(await page.evaluate(() => window.__harness.hostText('d1'))).toBe(doc.replace('abc', 'a**b**c'));
+});
+
 test('table widget: a cell with one character is at least 100px wide', async ({ page, guard }) => {
   void guard;
   await openHarness(page, 'Intro\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\nEnd\n');

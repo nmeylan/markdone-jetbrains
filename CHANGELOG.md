@@ -5,6 +5,7 @@
 - Edit mode: a click on a table cell opens a larger text field below the cell. Shift+Enter adds a line
   break; OK or Enter writes the cell in one step, Escape or a click outside cancels. The option "Edit
   table cells in a popup" (on by default) turns this off to edit the text in the cell itself.
+  The format palette and the wrap characters also work on the text in this field.
 - Edit mode follows your IDE keymap for caret moves, selection (word, line, page, document), extend/shrink
   selection, duplicate, delete, join and move lines. For example, Cmd+Shift+Left/Right on macOS selects to
   the line start/end. A setting turns this off.
