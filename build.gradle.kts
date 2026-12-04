@@ -49,7 +49,7 @@ intellijPlatform {
         val pluginVersion = properties("pluginVersion")
         changeNotes = providers.fileContents(layout.projectDirectory.file("CHANGELOG.md")).asText.map { text ->
             text.lines()
-                .dropWhile { !it.startsWith("## $pluginVersion ") }
+                .dropWhile { it != "## $pluginVersion" && !it.startsWith("## $pluginVersion ") }
                 .drop(1)
                 .takeWhile { !it.startsWith("## ") }
                 .filter { it.startsWith("- ") }
