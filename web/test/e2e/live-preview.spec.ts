@@ -431,6 +431,7 @@ test('cell popup: a click opens it below the cell; OK writes a typed line break 
   const field = popup.locator('.md-table-cell-editor');
   await expect(field).toBeFocused();
   await expect(field).toHaveValue('a\nb');
+  await expect(popup).toHaveCSS('opacity', '1');
   const cellBox = await cell.boundingBox();
   const popupBox = await popup.boundingBox();
   expect(popupBox?.y ?? 0).toBeGreaterThanOrEqual((cellBox?.y ?? 0) + (cellBox?.height ?? 0) - 1);
@@ -529,8 +530,6 @@ test('cell popup: Bold on the cell palette changes its text only; Mod-Z undoes i
   const field = popup.locator('.md-table-cell-editor');
   await page.locator('.md-table td', { hasText: 'abc' }).click();
   await expect(field).toBeFocused();
-  // The palette is placed above the field: the popup is at its place below the cell first.
-  await frames(page, 2);
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('Shift+ArrowLeft');
   const palette = page.locator('.md-cell-format-palette');

@@ -2380,7 +2380,11 @@ class CellPopup {
     this.openText = popupText(this.view.state, edit);
     this.openVersion = edit.version;
     field.value = this.openText;
-    (this.dom as HTMLElement).hidden = false;
+    const dom = this.dom as HTMLElement;
+    // Laid out and focusable but invisible until placed: the focus comes before the measure write.
+    dom.style.opacity = '0';
+    dom.style.pointerEvents = 'none';
+    dom.hidden = false;
     this.view.requestMeasure({ key: this, read: () => this.position(), write: (position) => this.place(position) });
     // After the focus calls of the click or double-click that opened it.
     queueMicrotask(() => focusField(field));
@@ -2440,6 +2444,10 @@ class CellPopup {
     if (position === null || this.dom === null) return;
     this.dom.style.left = `${position.left}px`;
     this.dom.style.top = `${position.top}px`;
+    this.dom.style.opacity = '';
+    this.dom.style.pointerEvents = '';
+    // A selection made before the move placed the palette at the old place.
+    if (this.field !== null) updateCellPalette(this.view, this.field);
   }
 }
 
