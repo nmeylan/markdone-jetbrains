@@ -206,7 +206,7 @@ markers are visible (class `md-marker`); on other lines they are hidden or repla
 | `.md-drawio-message` | Widget | Text in `.md-drawio-body` instead of a frame: `.md-drawio-pending` (waiting for data or a free frame), `.md-drawio-error` (file missing, too large, not draw.io, page not found, viewer error) |
 | `.md-notes` | Panel | Notes list, fixed at the top right of the editor; hidden when the document has no note or the list is off in the settings |
 | `.md-notes-collapsed` | Panel | `.md-notes` while the list is collapsed (only the header shows) |
-| `.md-notes-toggle` | Panel | Header button `Notes (n)`; a click collapses or expands the list |
+| `.md-notes-toggle` | Panel | Header button `Notes (n)`, with a chevron (`::before`: `▾` expanded, `▸` collapsed); a click collapses or expands the list |
 | `.md-notes-list` | Panel | List of the entries, scrolls when it is higher than the panel |
 | `.md-notes-entry` | Panel | One note; a click goes to the note |
 | `.md-notes-line` | Panel | Line label of an entry: `L12`, or `L12–L22` when the note has a range |

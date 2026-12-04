@@ -585,6 +585,14 @@
     text-align: left;
     cursor: pointer;
   }
+  .md-notes-toggle::before {
+    content: '▾';
+    display: inline-block;
+    width: 1em;
+  }
+  .md-notes-collapsed .md-notes-toggle::before {
+    content: '▸';
+  }
   .md-notes-list {
     overflow-y: auto;
   }
