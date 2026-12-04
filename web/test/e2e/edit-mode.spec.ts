@@ -416,3 +416,27 @@ test('vim on: Bold on a visual selection formats it and Vim stays in visual mode
   await page.evaluate(() => window.__harness.settled());
   expect(await page.evaluate(() => window.__harness.hostText('d1'))).toBe('a **** b\n');
 });
+
+test('double-click edit on: Bold on a mouse selection starts the edit, formats it and keeps it selected', async ({ page, guard }) => {
+  void guard;
+  await gotoHarness(page);
+  await page.evaluate(() => window.__harness.load('d1', 'a word b\n'));
+  await settings(page, { doubleClickEdit: true });
+  const word = await page.locator('.cm-line').first().evaluate((line) => {
+    const text = line.firstChild as Text;
+    const range = document.createRange();
+    range.setStart(text, 2);
+    range.setEnd(text, 6);
+    const rect = range.getBoundingClientRect();
+    return { left: rect.left, right: rect.right, y: rect.top + rect.height / 2 };
+  });
+  await page.mouse.move(word.left + 1, word.y);
+  await page.mouse.down();
+  await page.mouse.move(word.right - 1, word.y, { steps: 5 });
+  await page.mouse.up();
+  await page.locator('.md-format-palette .md-format-button[title="Bold"]').click();
+  await page.evaluate(() => window.__harness.settled());
+  expect(await page.evaluate(() => window.__harness.hostText('d1'))).toBe('a **word** b\n');
+  expect(await editable(page)).toBe('true');
+  expect(await page.evaluate(() => window.__harness.selection())).toEqual([[4, 8]]);
+});

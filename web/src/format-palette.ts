@@ -5,7 +5,7 @@
 import { type ChangeSpec, EditorSelection, type EditorState, type Extension, Prec, type SelectionRange, StateEffect, StateField, type Transaction } from '@codemirror/state';
 import { EditorView, type Tooltip, type TooltipView, showTooltip } from '@codemirror/view';
 
-import { awaitingDoubleClick } from './edit-mode';
+import { awaitingDoubleClick, startDoubleClickEdit } from './edit-mode';
 import { type InlineFormat, toggleInline } from './markdown-format';
 
 interface PaletteState {
@@ -29,7 +29,7 @@ const hidePalette = StateEffect.define<null>();
 const mouseSelecting = StateEffect.define<boolean>();
 
 function paletteVisible(state: EditorState, mouseDown: boolean): boolean {
-  return !state.selection.main.empty && !state.readOnly && !mouseDown && !state.facet(awaitingDoubleClick);
+  return !state.selection.main.empty && !state.readOnly && !mouseDown;
 }
 
 function paletteTooltip(state: EditorState, mouseDown: boolean): Tooltip | null {
@@ -71,7 +71,14 @@ function inlineRange(state: EditorState, range: SelectionRange, format: InlineFo
   return { changes, range: EditorSelection.range(edit.anchor + start, edit.head + start) };
 }
 
+/** In the double-click mode, starts the edit first: the gate drops every local change while waiting. */
+function beginEdit(view: EditorView): void {
+  const start = view.state.facet(startDoubleClickEdit);
+  if (start !== null && view.state.facet(awaitingDoubleClick)) start(view);
+}
+
 function applyInline(view: EditorView, format: InlineFormat): void {
+  beginEdit(view);
   const state = view.state;
   view.dispatch(state.changeByRange((range) => inlineRange(state, range, format)), { userEvent: 'input.format', scrollIntoView: true });
 }

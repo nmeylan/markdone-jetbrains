@@ -28,6 +28,9 @@ export const awaitingDoubleClick = Facet.define<boolean, boolean>({ combine: (va
 /** Ends the double-click edit, for Escape in a field of the page that the editor's key handlers do not see. */
 export const endDoubleClickEdit = Facet.define<(view: EditorView) => void, ((view: EditorView) => void) | null>({ combine: (values) => values[0] ?? null });
 
+/** Starts the double-click edit with the selection kept, for a click on the format palette. */
+export const startDoubleClickEdit = Facet.define<(view: EditorView) => void, ((view: EditorView) => void) | null>({ combine: (values) => values[0] ?? null });
+
 /** The block an edit started in (a paragraph, list item, table, code block...): the whole line when no block is there. */
 function blockAt(state: EditorState, pos: number): { from: number; to: number } {
   let n = syntaxTree(state).resolveInner(pos, 1);
@@ -101,6 +104,7 @@ export class EditMode {
     this.extension = [
       this.gate.of([]),
       endDoubleClickEdit.of((view) => this.end(view)),
+      startDoubleClickEdit.of((view) => this.startEdit(view)),
       Prec.highest(
         EditorView.domEventHandlers({
           dblclick: (event, view) => this.onDoubleClick(event, view),
@@ -256,6 +260,10 @@ export class EditMode {
     setTimeout(() => {
       if (this.armed && document.hasFocus() && !view.dom.contains(document.activeElement)) this.disarm(view);
     }, 0);
+  }
+
+  private startEdit(view: EditorView): void {
+    if (this.doubleClick && !this.armed && !view.state.readOnly) this.arm(view, null);
   }
 
   private end(view: EditorView): void {
