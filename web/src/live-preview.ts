@@ -293,6 +293,19 @@ export function setDarkTheme(dark: boolean): boolean {
   return true;
 }
 
+let tableCellPopupOn = true;
+
+/** Returns true when the value changed. */
+export function setTableCellPopupEnabled(enabled: boolean): boolean {
+  if (enabled === tableCellPopupOn) return false;
+  tableCellPopupOn = enabled;
+  return true;
+}
+
+export function tableCellPopupEnabled(): boolean {
+  return tableCellPopupOn;
+}
+
 /** `true` when the browser selection is not empty and both its ends are in the same rendered table. */
 export function hasTableSelection(): boolean {
   const sel = document.getSelection();

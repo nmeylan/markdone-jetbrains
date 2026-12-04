@@ -48,6 +48,7 @@ class MdSettings : SimplePersistentStateComponent<MdSettings.SettingsState>(Sett
         var html by property(true)
         var doubleClickEdit by property(false)
         var formatPalette by property(true)
+        var tableCellPopup by property(true)
         var vim by property(false)
         var openInEditMode by property(false)
         var intellijKeymap by property(true)
@@ -183,6 +184,14 @@ class MdSettings : SimplePersistentStateComponent<MdSettings.SettingsState>(Sett
         set(value) {
             if (value == formatPalette) return
             state.formatPalette = value
+            changed()
+        }
+
+    var tableCellPopup: Boolean
+        get() = state.tableCellPopup
+        set(value) {
+            if (value == tableCellPopup) return
+            state.tableCellPopup = value
             changed()
         }
 

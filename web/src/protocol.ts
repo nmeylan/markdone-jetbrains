@@ -1,4 +1,4 @@
-// IDE <-> page messages, protocol version 2.13 (protocol/PROTOCOL.md).
+// IDE <-> page messages, protocol version 2.14 (protocol/PROTOCOL.md).
 import { MAX_PATTERN_LENGTH } from './drawio-ref';
 import { MAX_PATHS, MAX_PATH_LENGTH } from './paths';
 
@@ -30,7 +30,7 @@ export type IdeMessage =
   | { type: 'commits'; docId: string; exist: string[]; missing: string[] }
   | { type: 'theme'; dark: boolean; fontFamily: string; fontSizePx: number; zoom: number }
   | { type: 'css'; global: string; project: string | null }
-  | { type: 'settings'; remoteImages: boolean; math: boolean; mermaid: boolean; highlight: boolean; softBreaks: boolean; drawio: boolean; drawioPattern: string; html: boolean; style: MdStyle; doubleClickEdit: boolean; formatPalette: boolean; vim: boolean; vimrc: VimMapping[]; colorTheme: MdColorTheme }
+  | { type: 'settings'; remoteImages: boolean; math: boolean; mermaid: boolean; highlight: boolean; softBreaks: boolean; drawio: boolean; drawioPattern: string; html: boolean; style: MdStyle; doubleClickEdit: boolean; formatPalette: boolean; tableCellPopup: boolean; vim: boolean; vimrc: VimMapping[]; colorTheme: MdColorTheme }
   | { type: 'fileChanged'; docId: string; path: string }
   | { type: 'editorAction'; docId: string; action: EditorActionId; caretStops: CaretStops };
 
@@ -200,7 +200,7 @@ const FIELDS: Record<IdeMessage['type'], Record<string, FieldKind>> = {
   editorAction: { docId: 'string', action: 'editorAction', caretStops: 'caretStops' },
   theme: { dark: 'boolean', fontFamily: 'string', fontSizePx: 'number', zoom: 'number' },
   css: { global: 'string', project: 'string|null' },
-  settings: { remoteImages: 'boolean', math: 'boolean', mermaid: 'boolean', highlight: 'boolean', softBreaks: 'boolean', drawio: 'boolean', drawioPattern: 'pattern', html: 'boolean', style: 'style', doubleClickEdit: 'boolean', formatPalette: 'boolean', vim: 'boolean', vimrc: 'mappings', colorTheme: 'colorTheme' },
+  settings: { remoteImages: 'boolean', math: 'boolean', mermaid: 'boolean', highlight: 'boolean', softBreaks: 'boolean', drawio: 'boolean', drawioPattern: 'pattern', html: 'boolean', style: 'style', doubleClickEdit: 'boolean', formatPalette: 'boolean', tableCellPopup: 'boolean', vim: 'boolean', vimrc: 'mappings', colorTheme: 'colorTheme' },
 };
 
 /** Longest path of a `fileChanged` (the longest draw.io reference of the page is 1000 characters). */

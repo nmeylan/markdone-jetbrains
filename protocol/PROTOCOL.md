@@ -1,4 +1,4 @@
-# IDE ↔ page protocol (version 2.13)
+# IDE ↔ page protocol (version 2.14)
 
 Owner: orchestrator. Both sides implement this contract. A change needs a human checkpoint
 (PLAN.md §8.7 item 4). Fixtures in `protocol/fixtures/*.json` replay these messages on both
@@ -175,6 +175,7 @@ Through `command`:
                     style: "default" | "compact" | "serif",               // M5 built-in style (default "default")
                     doubleClickEdit: boolean,                             // 2.5: editable only after a double-click (default false)
                     formatPalette: boolean,                               // 2.13: toolbar above a selection formats it (default true)
+                    tableCellPopup: boolean,                              // 2.14: table cell edited in a popup (default true)
                     vim: boolean,                                         // 2.5: Vim key bindings (default false)
                     vimrc: { mode: "all"|"normal"|"insert"|"visual"|"operator", remap: boolean, lhs: string, rhs: string }[],  // 2.5: key mappings (max 500)
                     colorTheme: "ide" | "tokyo-night" | "tokyo-storm" | "tokyo-moon" | "tokyo-light" } // 2.5: color theme (default "ide")

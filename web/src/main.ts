@@ -19,7 +19,7 @@ import { EditMode } from './edit-mode';
 import { formatPalette, formatPaletteToggled, setFormatPaletteEnabled } from './format-palette';
 import { runEditorAction, selectionStack } from './intellij-actions';
 import { markdownLanguage } from './language';
-import { drawioFileChanged, hasTableSelection, livePreview, openCellAtEvent, posAtEvent, refresh, setDarkTheme, setRenderSettings, tableAtEvent, withCurrentSettings } from './live-preview';
+import { drawioFileChanged, hasTableSelection, livePreview, openCellAtEvent, posAtEvent, refresh, setDarkTheme, setRenderSettings, setTableCellPopupEnabled, tableAtEvent, withCurrentSettings } from './live-preview';
 import { type IdeMessage, PROTOCOL_VERSION, type PageMessage, hostFunction, validateIdeMessage } from './protocol';
 import { applyUserCss, editorTheme } from './theme';
 import { wrapSelectionInput } from './wrap-selection';
@@ -457,6 +457,7 @@ function applySettings(msg: Extract<IdeMessage, { type: 'settings' }>): void {
   renderSettingsChanged = setRenderSettings(msg) || renderSettingsChanged;
   editMode.apply(msg);
   if (setFormatPaletteEnabled(msg.formatPalette)) view.dispatch({ effects: formatPaletteToggled.of(null) });
+  setTableCellPopupEnabled(msg.tableCellPopup);
   changeLook('settings', () => {
     document.documentElement.dataset['mdStyle'] = msg.style;
     document.documentElement.dataset['mdColorTheme'] = msg.colorTheme;

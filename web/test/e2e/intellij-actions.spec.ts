@@ -5,7 +5,7 @@ import { frames } from './helpers';
 
 /* L2 IntelliJ editor actions (protocol 2.12): `editorAction` runs the mapped command on the active document. */
 
-const SETTINGS = { type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: 'default', doubleClickEdit: false, formatPalette: true, vim: false, colorTheme: 'ide', vimrc: [] } as const;
+const SETTINGS = { type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: 'default', doubleClickEdit: false, formatPalette: true, tableCellPopup: true, vim: false, colorTheme: 'ide', vimrc: [] } as const;
 
 type Stop = 'none' | 'start' | 'end' | 'both';
 interface Policy {

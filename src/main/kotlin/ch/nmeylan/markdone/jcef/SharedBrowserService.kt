@@ -563,6 +563,7 @@ class SharedBrowserService : Disposable {
             addProperty("colorTheme", settings.colorTheme.id)
             addProperty("doubleClickEdit", settings.doubleClickEdit)
             addProperty("formatPalette", settings.formatPalette)
+            addProperty("tableCellPopup", settings.tableCellPopup)
             addProperty("vim", settings.vim)
             add("vimrc", JsonArray().also { array ->
                 if (settings.vim) VimRc.load().mappings.forEach {

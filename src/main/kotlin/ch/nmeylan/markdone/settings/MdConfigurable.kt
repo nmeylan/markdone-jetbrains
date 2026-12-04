@@ -128,6 +128,10 @@ class MdConfigurable(private val project: Project) : BoundConfigurable(DISPLAY_N
                         .comment("A toolbar above the selected text formats it (bold, italic, lists, color...).")
                 }
                 row {
+                    checkBox("Edit table cells in a popup").bindSelected(settings::tableCellPopup)
+                        .comment("A table cell opens in a larger editor with an OK button. Off: the cell is edited in place.")
+                }
+                row {
                     checkBox("Use the IntelliJ keymap").bindSelected(settings::intellijKeymap)
                         .comment("Caret moves, selection, duplicate, delete, join and move line use your IDE shortcuts. Not with Vim key bindings.")
                 }
