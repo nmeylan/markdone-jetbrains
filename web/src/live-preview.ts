@@ -211,6 +211,11 @@ export const refresh = StateEffect.define<null>();
  */
 const features = { math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, html: true };
 
+/** True when raw HTML renders (setting `html`). */
+export function htmlEnabled(): boolean {
+  return features.html;
+}
+
 /** Template of the `drawio:` line (`settings.drawioPattern`). */
 let drawioPattern = DEFAULT_PATTERN;
 

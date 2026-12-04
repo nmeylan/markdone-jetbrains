@@ -117,3 +117,39 @@ export function insertLink(text: string, anchor: number, head: number): FormatEd
   const caret = to + 3;
   return { changes, anchor: caret, head: caret };
 }
+
+const COLOR_SPAN_OPEN = /<span style="color: ?([^";<>]*)">$/;
+const COLOR_SPAN_CLOSE = '</span>';
+const COLOR_SPAN = /^<span style="color: ?([^";<>]*)">[\s\S]*<\/span>$/;
+const COLOR_PROPERTY = 'style="color:';
+
+/** The change that replaces the color value, of length `length`, of a `<span style="color:…">` tag at `tagStart`. */
+function colorValueChange(text: string, tagStart: number, length: number, color: string): TextChange {
+  let start = text.indexOf(COLOR_PROPERTY, tagStart) + COLOR_PROPERTY.length;
+  if (text[start] === ' ') start++;
+  return { from: start, to: start + length, insert: color };
+}
+
+/**
+ * Replaces the color of a `<span style="color:…">` directly around the range or selected as a whole, else wraps the
+ * range in such a span; the selection keeps its text and direction.
+ */
+export function setColor(text: string, anchor: number, head: number, color: string): FormatEdit {
+  const from = Math.min(anchor, head);
+  const to = Math.max(anchor, head);
+  const backward = anchor > head;
+  const around = COLOR_SPAN_OPEN.exec(text.slice(0, from));
+  if (around !== null && text.startsWith(COLOR_SPAN_CLOSE, to)) {
+    const change = colorValueChange(text, around.index, around[1]?.length ?? 0, color);
+    const shift = color.length - (change.to - change.from);
+    return selectedEdit([change], from + shift, to + shift, backward);
+  }
+  const whole = COLOR_SPAN.exec(text.slice(from, to));
+  if (whole !== null) {
+    const change = colorValueChange(text, from, whole[1]?.length ?? 0, color);
+    return selectedEdit([change], from, to + color.length - (change.to - change.from), backward);
+  }
+  const open = `<span style="color:${color}">`;
+  const changes = [{ from, to: from, insert: open }, { from: to, to, insert: COLOR_SPAN_CLOSE }];
+  return selectedEdit(changes, from + open.length, to + open.length, backward);
+}

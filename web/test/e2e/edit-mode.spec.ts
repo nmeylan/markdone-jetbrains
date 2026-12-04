@@ -5,7 +5,7 @@ import { focusReports, frames, sent } from './helpers';
 
 const SETTINGS = { type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: 'default', doubleClickEdit: false, vim: false, colorTheme: 'ide', vimrc: [] } as const;
 
-async function settings(page: import('@playwright/test').Page, s: { doubleClickEdit?: boolean; vim?: boolean; vimrc?: { mode: string; remap: boolean; lhs: string; rhs: string }[] }) {
+async function settings(page: import('@playwright/test').Page, s: { doubleClickEdit?: boolean; vim?: boolean; html?: boolean; vimrc?: { mode: string; remap: boolean; lhs: string; rhs: string }[] }) {
   await page.evaluate((m) => window.__harness.send(m), { ...SETTINGS, ...s });
   await frames(page, 3);
 }
@@ -422,6 +422,31 @@ test('format palette: list buttons toggle on the selected lines and the Header m
   await palette.locator('.md-format-header-item', { hasText: 'H2' }).click();
   await page.evaluate(() => window.__harness.settled());
   expect(await page.evaluate(() => window.__harness.hostText('d2'))).toBe('- ## item');
+});
+
+test('format palette: a hex color wraps the selection in a span and replaces its color; html off hides the Color button', async ({ page, guard }) => {
+  void guard;
+  await gotoHarness(page);
+  await page.evaluate(() => window.__harness.load('d1', 'a word b'));
+  await settings(page, {});
+  const palette = page.locator('.md-format-palette');
+  const hex = palette.locator('.md-format-hex');
+  await page.evaluate(() => window.__harness.edit({ kind: 'select', ranges: [[2, 6]] }));
+  await palette.locator('.md-format-button[title="Color"]').click();
+  await hex.fill('00ff00');
+  await hex.press('Enter');
+  await page.evaluate(() => window.__harness.settled());
+  expect(await page.evaluate(() => window.__harness.hostText('d1'))).toBe('a <span style="color:#00ff00">word</span> b');
+  expect(await page.evaluate(() => window.__harness.selection())).toEqual([[30, 34]]);
+  await palette.locator('.md-format-button[title="Color"]').click();
+  await hex.fill('#ff0000');
+  await hex.press('Enter');
+  await page.evaluate(() => window.__harness.settled());
+  expect(await page.evaluate(() => window.__harness.hostText('d1'))).toBe('a <span style="color:#ff0000">word</span> b');
+  expect(await page.evaluate(() => window.__harness.selection())).toEqual([[30, 34]]);
+  await settings(page, { html: false });
+  await expect(palette).toBeVisible();
+  await expect(palette.locator('.md-format-button[title="Color"]')).toBeHidden();
 });
 
 test('vim on: Bold on a visual selection formats it and Vim stays in visual mode', async ({ page, guard }) => {
