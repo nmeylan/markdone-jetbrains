@@ -28,7 +28,7 @@ import { Annotation, type EditorState, type Extension, Facet, type Range, StateE
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view';
 import type { SyntaxNode, SyntaxNodeRef } from '@lezer/common';
 
-import { awaitingDoubleClick, endDoubleClickEdit } from './edit-mode';
+import { awaitingDoubleClick, endDoubleClickEdit, startDoubleClickEdit } from './edit-mode';
 import { ColorControl, type InlineFormatter, type RangeFormat, appendInlineButtons, formatPaletteEnabled, formatPaletteToggled, rangeEdit } from './format-palette';
 import { type FormatEdit, setColor } from './markdown-format';
 import { docIdFacet } from './controller';
@@ -1991,24 +1991,93 @@ function settingToggled(update: ViewUpdate): boolean {
   return false;
 }
 
+/** A selection in a rendered table cell while no cell editor is open (waiting for a double-click). */
+interface RenderedCellSelection {
+  td: HTMLElement;
+  cell: TableHit;
+  /** Rendered text of the cell. */
+  rendered: string;
+  selected: string;
+  /** Offset of the selection start in `rendered`. */
+  start: number;
+  backward: boolean;
+}
+
+/** A button click to apply once the cell editor of a rendered selection is open. */
+type PaletteAction = { format: RangeFormat } | { color: string };
+
+/** The rendered text of a table cell: its content before the hover buttons. */
+function renderedCellText(td: HTMLElement): string {
+  let text = '';
+  for (let node = td.firstChild; node && !(node instanceof HTMLElement && node.classList.contains(TABLE_BUTTON)); node = node.nextSibling) text += node.textContent ?? '';
+  return text;
+}
+
+/** The rendered table cell that holds `node`, or null. */
+function renderedCellOf(node: Node | null): HTMLElement | null {
+  const element = node instanceof Element ? node : (node?.parentElement ?? null);
+  return element?.closest<HTMLElement>('.md-table-wrap [data-row]') ?? null;
+}
+
+/** The browser selection when it is not empty and lies in one rendered table cell of `view`, or null. */
+function renderedCellSelection(view: EditorView): RenderedCellSelection | null {
+  const selection = document.getSelection();
+  if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null;
+  const td = renderedCellOf(selection.anchorNode);
+  if (!td || td !== renderedCellOf(selection.focusNode)) return null;
+  const cell = widgetCell(view, td);
+  if (!cell) return null;
+  const range = selection.getRangeAt(0);
+  const before = document.createRange();
+  before.setStart(td, 0);
+  before.setEnd(range.startContainer, range.startOffset);
+  return {
+    td,
+    cell,
+    rendered: renderedCellText(td),
+    selected: range.toString(),
+    start: before.toString().length,
+    backward: selection.anchorNode === range.endContainer && selection.anchorOffset === range.endOffset,
+  };
+}
+
+/**
+ * Start of the selected text in the cell source, or -1. Same text: the same offset. Else the
+ * occurrence of the selected text in the source with the same index as in the rendered text.
+ */
+function sourceStart(selection: RenderedCellSelection, source: string): number {
+  if (source === selection.rendered) return selection.start;
+  let occurrence = 0;
+  for (let index = selection.rendered.indexOf(selection.selected); index !== -1 && index < selection.start; index = selection.rendered.indexOf(selection.selected, index + 1)) occurrence++;
+  let found = source.indexOf(selection.selected);
+  for (; found !== -1 && occurrence > 0; occurrence--) found = source.indexOf(selection.selected, found + 1);
+  return found;
+}
+
 /**
  * The format palette of the cell editor: inline buttons only, above the top of the field while its
  * selection is not empty. Built at its first use; a scroll hides it until the next selection check.
+ * Waiting for a double-click, a mouse selection in a rendered cell also shows it: a click opens the
+ * cell editor, selects the matching source text in it, then applies the format.
  */
 class CellPalette implements InlineFormatter {
   private dom: HTMLElement | null = null;
   private colorControl: ColorControl | null = null;
   private field: HTMLTextAreaElement | null = null;
+  private rendered: RenderedCellSelection | null = null;
   private row = -1;
   private column = -1;
 
   constructor(readonly view: EditorView) {
     view.scrollDOM.addEventListener('scroll', this, { passive: true });
+    view.dom.addEventListener('mouseup', this);
   }
 
-  /** A scroll of the editor. */
-  handleEvent(): void {
-    this.hide();
+  /** A scroll of the editor hides the palette; a mouseup or a selection change checks a rendered cell selection. */
+  handleEvent(event: Event): void {
+    if (event.type === 'scroll') this.hide();
+    else if (event.type === 'mouseup') this.checkRendered();
+    else if (!this.dom?.contains(document.activeElement)) this.checkRendered();
   }
 
   /** Shows the palette above `field` when its selection is not empty, else hides it. */
@@ -2018,20 +2087,19 @@ class CellPalette implements InlineFormatter {
       this.hide();
       return;
     }
-    const dom = this.dom ?? this.build();
+    this.forgetRendered();
     this.field = field;
     this.row = edit.row;
     this.column = edit.column;
-    (this.colorControl as ColorControl).dom.hidden = !htmlEnabled() || selectionHasLineFeed(field);
-    const fieldBox = field.getBoundingClientRect();
-    const box = this.view.dom.getBoundingClientRect();
-    dom.style.left = `${fieldBox.left - box.left}px`;
-    dom.style.top = `${fieldBox.top - box.top}px`;
-    dom.hidden = false;
+    this.show(field, selectionHasLineFeed(field));
   }
 
   /** The palette closes with the cell editor and when the editor moves to another cell. */
   update(update: ViewUpdate): void {
+    if (this.rendered !== null) {
+      if (update.state.readOnly || cellEditorOpen(update.state) || settingToggled(update)) this.checkRendered();
+      return;
+    }
     if (this.field === null) return;
     const edit = update.state.field(cellEdit, false);
     if (!edit || edit.row !== this.row || edit.column !== this.column) this.hide();
@@ -2040,14 +2108,20 @@ class CellPalette implements InlineFormatter {
 
   format(format: RangeFormat): void {
     const field = this.field;
-    if (field === null) return;
+    if (field === null) {
+      this.openRendered({ format });
+      return;
+    }
     applyCellFormat(this.view, field, rangeEdit(field.value, fieldAnchor(field), fieldHead(field), format));
     this.check(field);
   }
 
   color(color: string): void {
     const field = this.field;
-    if (field === null) return;
+    if (field === null) {
+      this.openRendered({ color });
+      return;
+    }
     applyCellFormat(this.view, field, setColor(field.value, fieldAnchor(field), fieldHead(field), color));
     field.focus();
     this.check(field);
@@ -2059,7 +2133,57 @@ class CellPalette implements InlineFormatter {
 
   destroy(): void {
     this.view.scrollDOM.removeEventListener('scroll', this);
+    this.view.dom.removeEventListener('mouseup', this);
+    document.removeEventListener('selectionchange', this);
     this.dom?.remove();
+  }
+
+  /** Shows the palette for a selection in a rendered cell, else hides a palette shown for one. */
+  private checkRendered(): void {
+    const { state } = this.view;
+    const selection = formatPaletteEnabled() && !state.readOnly && !cellEditorOpen(state) ? renderedCellSelection(this.view) : null;
+    if (selection === null) {
+      if (this.rendered !== null) this.hide();
+      return;
+    }
+    if (this.rendered === null) document.addEventListener('selectionchange', this);
+    this.field = null;
+    this.rendered = selection;
+    this.show(selection.td, selection.selected.includes('\n'));
+  }
+
+  /** Starts the edit, opens the cell editor of the rendered selection, then applies `action` to the matching source text. */
+  private openRendered(action: PaletteAction): void {
+    const selection = this.rendered;
+    if (selection === null) return;
+    this.hide();
+    const { cell } = selection;
+    if (!new CellEditor(this.view, cell.from, cell.row, cell.column).open()) return;
+    this.view.state.facet(startDoubleClickEdit)?.(this.view);
+    // After the field's own focus, which puts the caret at its end.
+    queueMicrotask(() => this.applyRendered(selection, action));
+  }
+
+  private applyRendered(selection: RenderedCellSelection, action: PaletteAction): void {
+    const field = this.view.dom.querySelector<HTMLTextAreaElement>(`.${CELL_EDITOR}`);
+    if (field === null) return;
+    const start = sourceStart(selection, field.value);
+    if (start === -1) return;
+    field.setSelectionRange(start, start + selection.selected.length, selection.backward ? 'backward' : 'forward');
+    this.check(field);
+    if ('format' in action) this.format(action.format);
+    else this.color(action.color);
+  }
+
+  /** Shows the palette above `target`; the Color button is hidden when html is off or the selection has a line feed. */
+  private show(target: HTMLElement, lineFeed: boolean): void {
+    const dom = this.dom ?? this.build();
+    (this.colorControl as ColorControl).dom.hidden = !htmlEnabled() || lineFeed;
+    const targetBox = target.getBoundingClientRect();
+    const box = this.view.dom.getBoundingClientRect();
+    dom.style.left = `${targetBox.left - box.left}px`;
+    dom.style.top = `${targetBox.top - box.top}px`;
+    dom.hidden = false;
   }
 
   private build(): HTMLElement {
@@ -2073,8 +2197,15 @@ class CellPalette implements InlineFormatter {
     return dom;
   }
 
+  private forgetRendered(): void {
+    if (this.rendered === null) return;
+    this.rendered = null;
+    document.removeEventListener('selectionchange', this);
+  }
+
   private hide(): void {
     this.field = null;
+    this.forgetRendered();
     if (this.dom === null || this.dom.hidden) return;
     this.dom.hidden = true;
     (this.colorControl as ColorControl).closePanel();

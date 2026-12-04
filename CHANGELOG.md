@@ -12,8 +12,9 @@
 - Edit mode: a format palette shows above selected text, with buttons to toggle bold, italic,
   strikethrough and inline code, to make a link, to set the header level and to toggle bullet,
   numbered and task lists, and to color the text (with HTML on). With double-click edit on, a
-  palette button starts the edit. In a table cell, the palette has the bold, italic,
-  strikethrough, code, link and color buttons. A setting hides the palette.
+  palette button starts the edit, also for text selected in a table cell. In a table cell, the
+  palette has the bold, italic, strikethrough, code, link and color buttons. A setting hides the
+  palette.
 
 ## 1.0.4
 

@@ -508,3 +508,41 @@ test('double-click edit on: Bold on a mouse selection starts the edit, formats i
   expect(await editable(page)).toBe('true');
   expect(await page.evaluate(() => window.__harness.selection())).toEqual([[4, 8]]);
 });
+
+test('double-click edit on: Bold on a mouse selection in a rendered table cell opens the cell editor and formats the matching source', async ({ page, guard }) => {
+  void guard;
+  await gotoHarness(page);
+  await settings(page, { doubleClickEdit: true });
+  const boldInCell = async (id: string, cell: string) => {
+    await page.evaluate((d) => window.__harness.load(d.id, `text\n\n| A | B |\n| - | - |\n| ${d.cell} | 2 |\n`), { id, cell });
+    await frames(page, 2);
+    const word = await page.locator('.md-table td').first().evaluate((td) => {
+      const walker = document.createTreeWalker(td, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const index = (node.textContent ?? '').indexOf('two');
+        if (index === -1) continue;
+        const range = document.createRange();
+        range.setStart(node, index);
+        range.setEnd(node, index + 3);
+        const rect = range.getBoundingClientRect();
+        return { left: rect.left, right: rect.right, y: rect.top + rect.height / 2 };
+      }
+      throw new Error('no "two" in the cell');
+    });
+    await page.mouse.move(word.left + 1, word.y);
+    await page.mouse.down();
+    await page.mouse.move(word.right - 1, word.y, { steps: 5 });
+    await page.mouse.up();
+    await page.locator('.md-cell-format-palette .md-format-button[title="Bold"]').click();
+    await page.evaluate(() => window.__harness.settled());
+    const field = page.locator('.md-table-cell-editor');
+    return {
+      value: await field.inputValue(),
+      selected: await field.evaluate((element: HTMLTextAreaElement) => element.value.slice(element.selectionStart, element.selectionEnd)),
+      host: await page.evaluate((i) => window.__harness.hostText(i), id),
+    };
+  };
+  expect(await boldInCell('d1', 'one two')).toEqual({ value: 'one **two**', selected: 'two', host: 'text\n\n| A | B |\n| - | - |\n| one **two** | 2 |\n' });
+  expect(await editable(page)).toBe('true');
+  expect(await boldInCell('d2', '**one** two')).toEqual({ value: '**one** **two**', selected: 'two', host: 'text\n\n| A | B |\n| - | - |\n| **one** **two** | 2 |\n' });
+});
