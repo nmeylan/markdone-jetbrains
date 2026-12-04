@@ -6,10 +6,12 @@
  */
 import type { SyntaxNode } from '@lezer/common';
 
-import { type InlineHtml, inlineHtmlOf } from './html-tags';
+import { type InlineHtml, inlineHtmlOf, type TagRange } from './html-tags';
 import type { Command, TableAction } from './protocol';
 
 export type Align = 'left' | 'center' | 'right' | '';
+
+const NO_BREAKS: readonly TagRange[] = Object.freeze([]);
 
 /** A piece of rendered cell text with the classes of its inline formatting, or a `<br>` line break. */
 export type Segment = { text: string; cls: string; style?: string } | { br: true };
@@ -28,6 +30,8 @@ export interface CellModel {
   pos: number;
   /** Source of the cell: [pos, end) relative to the table start (empty for an empty or missing cell). */
   end: number;
+  /** Source ranges of the `<br>` tags shown as line breaks, relative to the table start. */
+  breaks: readonly TagRange[];
 }
 
 export interface RowModel {
@@ -156,14 +160,16 @@ export function tableModel(table: SyntaxNode, text: (from: number, to: number) =
       } else if (c.name === 'TableCell') {
         const segs: Segment[] = [];
         const tags = new Map<number, InlineHtml>();
+        let breaks: TagRange[] | null = null;
         for (const h of html ? inlineHtmlOf(c, text) : []) {
           // `<img>` stays source: cells do not render images.
           if (h.kind === 'img') continue;
           tags.set(h.open.from, h);
-          if (h.kind !== 'br') tags.set(h.close.from, h);
+          if (h.kind === 'br') (breaks ??= []).push({ from: h.open.from - base, to: h.open.to - base });
+          else tags.set(h.close.from, h);
         }
         segments(c, text, '', segs, { tags, cls: '' });
-        cells.set(col, { segments: segs, pos: c.from - base, end: c.to - base });
+        cells.set(col, { segments: segs, pos: c.from - base, end: c.to - base, breaks: breaks ?? NO_BREAKS });
         lastPipe = false;
       } else {
         continue;
@@ -187,7 +193,7 @@ export function tableModel(table: SyntaxNode, text: (from: number, to: number) =
         const next = row.pipes[k + 1] ?? row.to;
         pos = next - open > 2 ? open + 2 : open + 1;
       }
-      row.cells.push({ segments: [], pos, end: pos });
+      row.cells.push({ segments: [], pos, end: pos, breaks: NO_BREAKS });
     }
     rows.push(row);
   }
