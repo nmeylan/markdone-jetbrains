@@ -4,6 +4,7 @@
 
 - Edit mode: the table cell popup opens as wide as the cell and can be resized with the handle at its
   bottom right corner.
+- Compatibility: no more use of an IntelliJ API that is deprecated in newer IDE versions.
 
 ## 1.0.6
 

@@ -32,6 +32,7 @@ import com.intellij.openapi.editor.ex.EditorSettingsExternalizable
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileDocumentManagerListener
 import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.project.VetoableProjectManagerListener
@@ -871,7 +872,7 @@ class SharedBrowserService : Disposable {
                     runOnEdt {
                         if (!project.isDisposed) {
                             LocalFileSystem.getInstance().findFileByNioFile(target)
-                                ?.let { FileEditorManager.getInstance(project).openFile(it, true) }
+                                ?.let { FileEditorManager.getInstance(project).openEditor(OpenFileDescriptor(project, it), true) }
                         }
                     }
                 }

@@ -2,6 +2,7 @@ package ch.nmeylan.markdone.settings
 
 import ch.nmeylan.markdone.editor.MdEditor
 import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.fileEditor.TextEditorWithPreview
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Key
@@ -19,13 +20,13 @@ object CssGuide {
         val manager = FileEditorManager.getInstance(project)
         val opened = findOpenGuide(manager)
         if (opened != null) {
-            manager.openFile(opened, true)
+            manager.openEditor(OpenFileDescriptor(project, opened), true)
             return
         }
         val guide = LightVirtualFile("css.md", readGuide())
         guide.isWritable = false
         guide.putUserData(GUIDE, true)
-        for (editor in manager.openFile(guide, true)) {
+        for (editor in manager.openEditor(OpenFileDescriptor(project, guide), true)) {
             if (editor is MdEditor) editor.setLayout(TextEditorWithPreview.Layout.SHOW_PREVIEW)
         }
     }
