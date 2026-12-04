@@ -15,7 +15,7 @@ All scripts are non-interactive, exit 0 on success, and write full logs to `buil
 
 Single commands:
 
-- Web (in `web/`): `npm ci`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run e2e`, `npm run build`.
+n `web/`): `npm ci`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run e2e`, `npm run build`.
 - Gradle: `./gradlew test`, `./gradlew buildPlugin`, `./gradlew verifyPluginStructure`.
 > rl+19 THis is shit
 ## Project facts

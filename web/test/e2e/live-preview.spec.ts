@@ -456,7 +456,7 @@ test('cell editor: Tab, Shift+Tab, Enter and arrows move it between cells; Tab o
 
 const POPUP_DOC = 'Intro\n\n| A | B |\n|---|---|\n| a<br>b | 2 |\n';
 
-test('cell popup: a click opens it below the cell; OK writes a typed line break and text once, the column grows', async ({ page, guard }) => {
+test('cell popup: a click opens it below the cell; Enter types a line break; OK writes it and text once, the column grows', async ({ page, guard }) => {
   void guard;
   await openHarness(page, POPUP_DOC);
   await caret(page, 0);
@@ -472,7 +472,7 @@ test('cell popup: a click opens it below the cell; OK writes a typed line break 
   const cellBox = await cell.boundingBox();
   const popupBox = await popup.boundingBox();
   expect(popupBox?.y ?? 0).toBeGreaterThanOrEqual((cellBox?.y ?? 0) + (cellBox?.height ?? 0) - 1);
-  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.press('Enter');
   const text = `${'word '.repeat(10)}c|d${'z'.repeat(7)}`;
   await page.keyboard.type(text);
   await page.evaluate(() => window.__harness.settled());
@@ -489,7 +489,7 @@ test('cell popup: a click opens it below the cell; OK writes a typed line break 
   expect(after).toBeGreaterThan(before);
 });
 
-test('cell popup: Escape and a click outside discard its text; scroll and blur keep it; Mod-Z and the IDE undo undo its text; Enter saves', async ({ page, guard }) => {
+test('cell popup: Escape and a click outside discard its text; scroll and blur keep it; Mod-Z and the IDE undo undo its text; OK saves', async ({ page, guard }) => {
   void guard;
   const doc = `${POPUP_DOC}${'line\n'.repeat(100)}`;
   await openHarness(page, doc);
@@ -529,13 +529,13 @@ test('cell popup: Escape and a click outside discard its text; scroll and blur k
   expect(await sent(page, 'command')).toEqual([]);
   expect(await page.evaluate(() => window.__harness.docText('d1'))).toBe(doc);
   await page.keyboard.type('w');
-  await page.keyboard.press('Enter');
+  await popup.getByRole('button', { name: 'OK' }).click();
   await expect(popup).toBeHidden();
   await page.evaluate(() => window.__harness.settled());
   expect(await page.evaluate(() => window.__harness.hostText('d1'))).toBe(doc.replace('| 2 |', '| 2w |'));
 });
 
-test('cell popup: Enter with no typing writes nothing; an IDE change of the cell while it is open stays', async ({ page, guard }) => {
+test('cell popup: OK with no typing writes nothing; an IDE change of the cell while it is open stays', async ({ page, guard }) => {
   void guard;
   const doc = 'Intro\n\n| A | B |\n|---|---|\n| a<br/>b | x |\n';
   await openHarness(page, doc);
@@ -544,14 +544,14 @@ test('cell popup: Enter with no typing writes nothing; an IDE change of the cell
   const field = popup.locator('.md-table-cell-editor');
   await page.locator('.md-table td[data-col="0"]').click();
   await expect(field).toHaveValue('a\nb');
-  await page.keyboard.press('Enter');
+  await popup.getByRole('button', { name: 'OK' }).click();
   await expect(popup).toBeHidden();
   await page.locator('.md-table td', { hasText: 'x' }).click();
   await expect(field).toBeFocused();
   await page.keyboard.type('q');
   const at = doc.indexOf('x |');
   await page.evaluate((pos) => window.__harness.external('d1', [{ from: pos, to: pos + 1, insert: 'z' }]), at);
-  await page.keyboard.press('Enter');
+  await popup.getByRole('button', { name: 'OK' }).click();
   await expect(popup).toBeHidden();
   await page.evaluate(() => window.__harness.settled());
   expect(await sent(page, 'patch')).toEqual([]);

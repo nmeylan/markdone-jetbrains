@@ -2343,7 +2343,7 @@ interface PopupPosition {
 
 /**
  * The cell popup: a text field below the edited cell (above it when there is no room) and an OK
- * button. The document does not change while it is open: OK or Enter writes the cell once, Escape
+ * button. The document does not change while it is open: OK writes the cell once, Enter adds a line break, Escape
  * or a pointer down outside discards the text. Scroll and focus loss keep it open.
  */
 class CellPopup {
@@ -2424,17 +2424,12 @@ class CellPopup {
     return field;
   }
 
-  /** Enter (no Shift) saves, Escape discards; other keys stay in the field (no editor keymap). */
+  /** Escape discards; other keys, Enter included, stay in the field (no editor keymap). */
   private onKey(event: KeyboardEvent): void {
     event.stopPropagation();
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      closeFromField(this.view);
-      return;
-    }
-    if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+    if (event.key !== 'Escape') return;
     event.preventDefault();
-    this.save();
+    closeFromField(this.view);
   }
 
   /** Below the edited cell, above it when the popup would end below the visible scroller; within the scroller width. */

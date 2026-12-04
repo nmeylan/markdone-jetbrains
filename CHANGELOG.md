@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.6
+
+- Edit mode: in the table cell popup, Enter adds a line break. OK writes the cell.
+
 ## 1.0.5
 
 - Notes: a list of your quotes (">" lines) at the top right; a click goes to the note. It can be
