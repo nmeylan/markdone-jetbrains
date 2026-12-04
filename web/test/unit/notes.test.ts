@@ -45,6 +45,9 @@ describe('notes', () => {
       '```js',
       '> inside a backtick fence',
       '````',
+      '```foo``` bar',
+      '> after inline code',
+      '',
       '> last',
     ];
     const doc = Text.of(lines);
@@ -53,13 +56,16 @@ describe('notes', () => {
       { from: start(6), rangeFrom: start(5), rangeTo: start(6), text: 'check intro' },
       { from: start(12), rangeFrom: start(5), rangeTo: start(12), text: 'see intro' },
       { from: start(14), rangeFrom: -1, rangeTo: -1, text: 'plain' },
-      { from: start(16), rangeFrom: start(16), rangeTo: start(32), text: 'x' },
+      { from: start(16), rangeFrom: start(16), rangeTo: start(35), text: 'x' },
       { from: start(18), rangeFrom: -1, rangeTo: -1, text: 'l12abc x' },
       { from: start(20), rangeFrom: -1, rangeTo: -1, text: 'L3 x' },
       { from: start(22), rangeFrom: start(3), rangeTo: start(22), text: '' },
-      { from: start(32), rangeFrom: -1, rangeTo: -1, text: 'last' },
+      { from: start(33), rangeFrom: -1, rangeTo: -1, text: 'after inline code' },
+      { from: start(35), rangeFrom: -1, rangeTo: -1, text: 'last' },
     ];
     expect(scanNotes(doc)).toEqual(expected);
+    // Without a closing `---`, line 1 is a rule, not front matter.
+    expect(scanNotes(Text.of(['---', '> after a rule']))).toEqual([{ from: 4, rangeFrom: -1, rangeTo: -1, text: 'after a rule' }]);
   });
 
   it('maps notes through edits and rescans when a setting changes', () => {

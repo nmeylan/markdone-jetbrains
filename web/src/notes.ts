@@ -102,7 +102,10 @@ function fenceOpenedBy(line: string): Fence | null {
   const character = line.charCodeAt(start);
   if (character !== BACKTICK && character !== TILDE) return null;
   const length = runLength(line, start, character);
-  return length >= 3 ? { character, length } : null;
+  if (length < 3) return null;
+  // CommonMark: a backtick in the info string means inline code, not a fence.
+  if (character === BACKTICK && line.indexOf('`', start + length) >= 0) return null;
+  return { character, length };
 }
 
 function closesFence(line: string, fence: Fence): boolean {
@@ -113,6 +116,17 @@ function closesFence(line: string, fence: Fence): boolean {
 
 function isFrontMatterFence(line: string): boolean {
   return line.startsWith('---') && onlySpacesFrom(line, 3);
+}
+
+/** Line number of the closing `---` of the front matter; 0 when the document has none (line 1 is then a rule). */
+function frontMatterEndLine(doc: Text): number {
+  if (!isFrontMatterFence(doc.line(1).text)) return 0;
+  let lineNumber = 1;
+  for (const line of doc.iterLines(2)) {
+    lineNumber++;
+    if (isFrontMatterFence(line)) return lineNumber;
+  }
+  return 0;
 }
 
 /** Column after `>` and one optional space. */
@@ -161,14 +175,12 @@ export function scanNotes(doc: Text): Note[] {
   let pos = 0;
   let lineNumber = 0;
   let inNote = false;
-  let inFrontMatter = false;
+  const frontMatterEnd = frontMatterEndLine(doc);
   let fence: Fence | null = null;
   for (const line of doc.iterLines()) {
     lineNumber++;
-    if (lineNumber === 1 && isFrontMatterFence(line)) {
-      inFrontMatter = true;
-    } else if (inFrontMatter) {
-      if (isFrontMatterFence(line)) inFrontMatter = false;
+    if (lineNumber <= frontMatterEnd) {
+      // Front matter: no note.
     } else if (fence !== null) {
       if (closesFence(line, fence)) fence = null;
     } else if (line.charCodeAt(0) === GREATER_THAN) {
