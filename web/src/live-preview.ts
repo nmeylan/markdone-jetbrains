@@ -1994,7 +1994,6 @@ function settingToggled(update: ViewUpdate): boolean {
 /** A selection in a rendered table cell while no cell editor is open (waiting for a double-click). */
 interface RenderedCellSelection {
   td: HTMLElement;
-  cell: TableHit;
   /** Rendered text of the cell. */
   rendered: string;
   selected: string;
@@ -2025,15 +2024,13 @@ function renderedCellSelection(view: EditorView): RenderedCellSelection | null {
   if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null;
   const td = renderedCellOf(selection.anchorNode);
   if (!td || td !== renderedCellOf(selection.focusNode)) return null;
-  const cell = widgetCell(view, td);
-  if (!cell) return null;
+  if (!widgetCell(view, td)) return null;
   const range = selection.getRangeAt(0);
   const before = document.createRange();
   before.setStart(td, 0);
   before.setEnd(range.startContainer, range.startOffset);
   return {
     td,
-    cell,
     rendered: renderedCellText(td),
     selected: range.toString(),
     start: before.toString().length,
@@ -2073,11 +2070,15 @@ class CellPalette implements InlineFormatter {
     view.dom.addEventListener('mouseup', this);
   }
 
-  /** A scroll of the editor hides the palette; a mouseup or a selection change checks a rendered cell selection. */
+  /**
+   * A scroll of the editor hides the palette; a mouseup or a selection change checks a rendered cell
+   * selection, except while the palette itself is used (its color panel takes the focus).
+   */
   handleEvent(event: Event): void {
     if (event.type === 'scroll') this.hide();
-    else if (event.type === 'mouseup') this.checkRendered();
-    else if (!this.dom?.contains(document.activeElement)) this.checkRendered();
+    else if (event.type === 'mouseup') {
+      if (!(event.target instanceof Node && this.dom?.contains(event.target))) this.checkRendered();
+    } else if (!this.dom?.contains(document.activeElement)) this.checkRendered();
   }
 
   /** Shows the palette above `field` when its selection is not empty, else hides it. */
@@ -2157,8 +2158,9 @@ class CellPalette implements InlineFormatter {
     const selection = this.rendered;
     if (selection === null) return;
     this.hide();
-    const { cell } = selection;
-    if (!new CellEditor(this.view, cell.from, cell.row, cell.column).open()) return;
+    // The table may have moved since the selection: its position is read again.
+    const cell = widgetCell(this.view, selection.td);
+    if (cell === null || !new CellEditor(this.view, cell.from, cell.row, cell.column).open()) return;
     this.view.state.facet(startDoubleClickEdit)?.(this.view);
     // After the field's own focus, which puts the caret at its end.
     queueMicrotask(() => this.applyRendered(selection, action));

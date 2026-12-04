@@ -524,7 +524,8 @@ test('double-click edit on: Bold on a mouse selection in a rendered table cell o
   void guard;
   await gotoHarness(page);
   await settings(page, { doubleClickEdit: true });
-  const boldInCell = async (id: string, cell: string) => {
+  /** Selects `two` in the rendered cell, then clicks Bold, or applies `color` with the hex field and OK. */
+  const formatInCell = async (id: string, cell: string, color: string | null) => {
     await page.evaluate((d) => window.__harness.load(d.id, `text\n\n| A | B |\n| - | - |\n| ${d.cell} | 2 |\n`), { id, cell });
     await frames(page, 2);
     const word = await page.locator('.md-table td').first().evaluate((td) => {
@@ -544,7 +545,15 @@ test('double-click edit on: Bold on a mouse selection in a rendered table cell o
     await page.mouse.down();
     await page.mouse.move(word.right - 1, word.y, { steps: 5 });
     await page.mouse.up();
-    await page.locator('.md-cell-format-palette .md-format-button[title="Bold"]').click();
+    const palette = page.locator('.md-cell-format-palette');
+    if (color === null) {
+      await palette.locator('.md-format-button[title="Bold"]').click();
+    } else {
+      await palette.locator('.md-format-button[title="Color"]').click();
+      await palette.locator('.md-format-hex').click();
+      await page.keyboard.type(color);
+      await palette.locator('.md-format-color-ok').click();
+    }
     await page.evaluate(() => window.__harness.settled());
     const field = page.locator('.md-table-cell-editor');
     return {
@@ -553,7 +562,12 @@ test('double-click edit on: Bold on a mouse selection in a rendered table cell o
       host: await page.evaluate((i) => window.__harness.hostText(i), id),
     };
   };
-  expect(await boldInCell('d1', 'one two')).toEqual({ value: 'one **two**', selected: 'two', host: 'text\n\n| A | B |\n| - | - |\n| one **two** | 2 |\n' });
+  expect(await formatInCell('d1', 'one two', null)).toEqual({ value: 'one **two**', selected: 'two', host: 'text\n\n| A | B |\n| - | - |\n| one **two** | 2 |\n' });
   expect(await editable(page)).toBe('true');
-  expect(await boldInCell('d2', '**one** two')).toEqual({ value: '**one** **two**', selected: 'two', host: 'text\n\n| A | B |\n| - | - |\n| **one** **two** | 2 |\n' });
+  expect(await formatInCell('d2', '**one** two', null)).toEqual({ value: '**one** **two**', selected: 'two', host: 'text\n\n| A | B |\n| - | - |\n| **one** **two** | 2 |\n' });
+  expect(await formatInCell('d3', 'one two', '00ff00')).toEqual({
+    value: 'one <span style="color:#00ff00">two</span>',
+    selected: 'two',
+    host: 'text\n\n| A | B |\n| - | - |\n| one <span style="color:#00ff00">two</span> | 2 |\n',
+  });
 });
