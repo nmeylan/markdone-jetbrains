@@ -460,6 +460,17 @@ test('format palette: a hex color wraps the selection in a span and replaces its
   await page.evaluate(() => window.__harness.settled());
   expect(await page.evaluate(() => window.__harness.hostText('d1'))).toBe('a <span style="color:#ff0000">word</span> b');
   expect(await page.evaluate(() => window.__harness.selection())).toEqual([[30, 34]]);
+  await palette.locator('.md-format-button[title="Color"]').click();
+  await palette.locator('input[type="color"]').evaluate((input: HTMLInputElement) => {
+    input.value = '#0000ff';
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await page.evaluate(() => window.__harness.settled());
+  expect(await page.evaluate(() => window.__harness.hostText('d1'))).toBe('a <span style="color:#ff0000">word</span> b');
+  await expect(hex).toHaveValue('#0000ff');
+  await palette.locator('.md-format-button[title="Apply color"]').click();
+  await page.evaluate(() => window.__harness.settled());
+  expect(await page.evaluate(() => window.__harness.hostText('d1'))).toBe('a <span style="color:#0000ff">word</span> b');
   await settings(page, { html: false });
   await expect(palette).toBeVisible();
   await expect(palette.locator('.md-format-button[title="Color"]')).toBeHidden();

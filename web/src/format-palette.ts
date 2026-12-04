@@ -321,7 +321,7 @@ export function appendInlineButtons(parent: HTMLElement, formatter: InlineFormat
   for (const button of INLINE_BUTTONS) parent.appendChild(inlineButton(formatter, button));
 }
 
-/** The Color button and its panel: a native color input and a hex field, applied on `change` and on Enter. */
+/** The Color button and its panel: a native color input that fills a hex field, applied by OK or Enter. */
 export class ColorControl {
   readonly dom: HTMLElement;
   private readonly panel: HTMLElement;
@@ -343,14 +343,22 @@ export class ColorControl {
     this.panel.hidden = true;
     this.colorInput = document.createElement('input');
     this.colorInput.type = 'color';
-    this.colorInput.addEventListener('change', () => this.apply(this.colorInput.value));
+    this.colorInput.addEventListener('input', () => this.fillHex());
+    this.colorInput.addEventListener('change', () => this.fillHex());
     this.hexInput = document.createElement('input');
     this.hexInput.type = 'text';
     this.hexInput.className = 'md-format-hex';
     this.hexInput.placeholder = '#rrggbb';
     this.hexInput.maxLength = 7;
     this.hexInput.addEventListener('keydown', (event) => this.onHexKey(event));
-    this.panel.append(this.colorInput, this.hexInput);
+    const okButton = document.createElement('button');
+    okButton.type = 'button';
+    okButton.className = 'md-format-button md-format-color-ok';
+    okButton.textContent = 'OK';
+    okButton.title = 'Apply color';
+    okButton.addEventListener('mousedown', keepEditorFocus);
+    okButton.addEventListener('click', () => this.applyHex());
+    this.panel.append(this.colorInput, this.hexInput, okButton);
     this.dom.append(colorButton, this.panel);
   }
 
@@ -365,13 +373,21 @@ export class ColorControl {
   private onHexKey(event: KeyboardEvent): void {
     if (event.key === 'Enter') {
       event.preventDefault();
-      const value = this.hexInput.value.trim();
-      if (HEX_INPUT.test(value)) this.apply(value.startsWith('#') ? value.toLowerCase() : `#${value.toLowerCase()}`);
+      this.applyHex();
     } else if (event.key === 'Escape') {
       event.preventDefault();
       this.panel.hidden = true;
       this.formatter.focus();
     }
+  }
+
+  private fillHex(): void {
+    this.hexInput.value = this.colorInput.value;
+  }
+
+  private applyHex(): void {
+    const value = this.hexInput.value.trim();
+    if (HEX_INPUT.test(value)) this.apply(value.startsWith('#') ? value.toLowerCase() : `#${value.toLowerCase()}`);
   }
 
   private apply(color: string): void {
