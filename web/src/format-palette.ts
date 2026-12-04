@@ -301,7 +301,7 @@ function toggleList(view: EditorView, kind: ListKind): void {
   view.dispatch({ changes, userEvent: 'input.format', scrollIntoView: true });
 }
 
-function keepEditorFocus(event: MouseEvent): void {
+export function keepEditorFocus(event: MouseEvent): void {
   event.preventDefault();
 }
 

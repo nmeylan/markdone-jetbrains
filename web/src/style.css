@@ -519,6 +519,32 @@
     line-height: inherit;
     text-align: inherit;
   }
+  /* Cell popup: a larger text field below the edited cell, in the scroller content, with an OK button. */
+  .md-cell-popup {
+    position: absolute;
+    z-index: 200;
+    width: min(480px, 100% - 16px);
+    box-sizing: border-box;
+    padding: 4px;
+    border: 1px solid var(--md-control-bg);
+    border-radius: 4px;
+    background: var(--md-panel-bg);
+    color: var(--md-panel-fg);
+    text-align: right;
+  }
+  .md-cell-popup .md-table-cell-editor {
+    position: static;
+    inset: auto;
+    display: block;
+    height: 160px;
+    width: 100%;
+    padding: 4px;
+    margin-bottom: 4px;
+    overflow: auto;
+    background: var(--md-bg);
+    color: var(--md-fg);
+    text-align: left;
+  }
   /* Cell content under the cell editor: still sizes the cell. */
   .md-table-cell-hidden {
     visibility: hidden;

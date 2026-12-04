@@ -19,7 +19,7 @@ import { EditMode } from './edit-mode';
 import { formatPalette, formatPaletteToggled, setFormatPaletteEnabled } from './format-palette';
 import { runEditorAction, selectionStack } from './intellij-actions';
 import { markdownLanguage } from './language';
-import { drawioFileChanged, hasTableSelection, livePreview, openCellAtEvent, posAtEvent, refresh, setDarkTheme, setRenderSettings, setTableCellPopupEnabled, tableAtEvent, withCurrentSettings } from './live-preview';
+import { cellPopupHistory, drawioFileChanged, hasTableSelection, livePreview, openCellAtEvent, posAtEvent, refresh, setDarkTheme, setRenderSettings, setTableCellPopupEnabled, tableAtEvent, withCurrentSettings } from './live-preview';
 import { type HistoryActionId, type IdeMessage, PROTOCOL_VERSION, type PageMessage, hostFunction, validateIdeMessage } from './protocol';
 import { applyUserCss, editorTheme } from './theme';
 import { wrapSelectionInput } from './wrap-selection';
@@ -481,10 +481,16 @@ function applyEditorAction(msg: Extract<IdeMessage, { type: 'editorAction' }>): 
   // The IDE takes the key: the page gets no keydown, so the edit counts as user input here.
   lastUserInput = performance.now();
   if (msg.action === '$Undo' || msg.action === '$Redo') {
-    controller.command({ name: historyActionCommand(msg.action) });
+    applyHistoryAction(msg.action);
     return;
   }
   runEditorAction(view, msg.action, msg.caretStops);
+}
+
+/** The IDE undo/redo: in the cell popup's focused field, on its own text; else sent back as a page command. */
+function applyHistoryAction(action: HistoryActionId): void {
+  if (cellPopupHistory(view, action === '$Redo')) return;
+  controller.command({ name: historyActionCommand(action) });
 }
 
 /** The page command for the IDE undo/redo action (2.15): the IDE flushes, then undoes or redoes the document. */

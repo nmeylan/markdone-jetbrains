@@ -293,7 +293,8 @@ The page renders `![alt](src)` with:
   `MoveLineUp`, `MoveLineDown`, `EditorJoinLines`, `$SelectAll`, `EditorSelectWord`, `EditorUnSelectWord`,
   `$Undo`, `$Redo`. An unknown ID refuses the message.
 - 2.15: `$Undo` / `$Redo` are sent while the browser has the focus and the editor content does not; the
-  page answers with `command undo` / `command redo`, or handles the undo in its own text field.
+  page answers with `command undo` / `command redo`; in the table cell popup's text field it undoes or
+  redoes the field text and sends no command.
 - The page runs the action only when `docId` is the active document; another `docId` is ignored. Edits
   go back as normal `patch` messages.
 - Edit actions (`EditorDeleteLine`, `EditorDuplicate`, `MoveLineUp`, `MoveLineDown`, `EditorJoinLines`)

@@ -29,7 +29,7 @@ import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate
 import type { SyntaxNode, SyntaxNodeRef } from '@lezer/common';
 
 import { awaitingDoubleClick, endDoubleClickEdit, startDoubleClickEdit } from './edit-mode';
-import { ColorControl, type InlineFormatter, type RangeFormat, appendInlineButtons, formatPaletteEnabled, formatPaletteToggled, rangeEdit } from './format-palette';
+import { ColorControl, type InlineFormatter, type RangeFormat, appendInlineButtons, formatPaletteEnabled, formatPaletteToggled, keepEditorFocus, rangeEdit } from './format-palette';
 import { type FormatEdit, setColor } from './markdown-format';
 import { docIdFacet } from './controller';
 import { DEFAULT_PATTERN, type DrawioRef, parseDrawioRef } from './drawio-ref';
@@ -321,6 +321,8 @@ const TABLE_BUTTON = 'md-table-btn';
 /** Class of the cell editor's text field. */
 const CELL_EDITOR = 'md-table-cell-editor';
 const CELL_PALETTE = 'md-cell-format-palette';
+/** Class of the cell popup: the larger text field of a table cell and its OK button. */
+const CELL_POPUP = 'md-cell-popup';
 
 /** Class of the hidden cell content under the cell editor: it keeps the cell size while the editor is open. */
 const CELL_HIDDEN = 'md-table-cell-hidden';
@@ -1419,7 +1421,7 @@ function modelOf(state: EditorState, table: SyntaxNode, source: string): TableMo
 function tableWidget(state: EditorState, table: SyntaxNode): Decoration {
   const source = state.doc.sliceString(table.from, table.to);
   const edit = state.field(cellEdit, false);
-  const editing = edit && edit.table === table.from ? { row: edit.row, column: edit.column, version: edit.version } : null;
+  const editing = edit && !edit.popup && edit.table === table.from ? { row: edit.row, column: edit.column, version: edit.version } : null;
   const model = modelOf(state, table, source);
   return Decoration.replace({ widget: new TableWidget(source, model, features.html, editing, widthsOf(state, table.from, model.columns)), block: true });
 }
@@ -1615,6 +1617,8 @@ interface CellEditTarget {
   column: number;
   from: number;
   to: number;
+  /** The edit shows in the cell popup; fixed when it opens. */
+  popup: boolean;
 }
 
 interface CellEdit extends CellEditTarget {
@@ -1654,6 +1658,7 @@ function mapCellEdit(edit: CellEdit, tr: Transaction): CellEdit | null {
     column: cell.column,
     from,
     to: tr.changes.mapPos(edit.to, 1),
+    popup: edit.popup,
     version: external ? edit.version + 1 : edit.version,
   };
 }
@@ -1842,30 +1847,47 @@ class CellEditor {
     return edit ? new CellEditor(view, edit.table, edit.row, edit.column) : null;
   }
 
-  /** Opens the field in the cell, with the caret at the cell source; false when the table has no such cell. */
-  open(): boolean {
+  /** Opens the field in the cell (or the cell popup), with the caret at the cell source; false when the table has no such cell. */
+  open(popup: boolean): boolean {
     const { state } = this.view;
     const node = tableAt(state, this.table);
     if (!node || node.from !== this.table) return false;
     const cell = modelOf(state, node, state.doc.sliceString(node.from, node.to)).rows[this.row]?.cells[this.column];
     if (!cell) return false;
     const content = this.content(this.table + cell.pos, this.table + cell.end);
-    this.view.dispatch({ selection: { anchor: this.table + cell.pos }, effects: openCellEdit.of(this.target(content.from, content.to)) });
+    this.view.dispatch({ selection: { anchor: this.table + cell.pos }, effects: openCellEdit.of(this.target(content.from, content.to, popup)) });
     return true;
   }
 
   /** Writes the field value into the cell: unescaped pipes escaped, a closing pipe never escaped. */
   input(field: HTMLTextAreaElement): void {
     const edit = this.view.state.field(cellEdit, false);
-    if (!edit) return;
+    // The cell popup writes the cell only on save: its field changes alone.
+    if (!edit || edit.popup) return;
     const text = escapedValue(field);
-    const beforePipe = this.view.state.doc.sliceString(edit.to, edit.to + 1) === '|';
-    if (edit.from === edit.to && beforePipe && text) {
-      // An empty cell with no space before its closing pipe: one space on each side of the text.
-      this.write(edit.from, edit.to, ` ${text} `, this.target(edit.from + 1, edit.from + 1 + text.length));
+    const insert = cellInsert(this.view.state, edit, text);
+    // An empty cell that got a space on each side: the field edits the text between them.
+    const padded = edit.from === edit.to && insert !== text;
+    this.write(edit.from, edit.to, insert, padded ? this.target(edit.from + 1, edit.from + 1 + text.length, edit.popup) : null);
+  }
+
+  /** Writes `text` into the cell and closes the edit; writes nothing when unchanged or changed outside the popup. */
+  save(text: string, openText: string, openVersion: number): void {
+    const { state } = this.view;
+    const edit = state.field(cellEdit, false);
+    const node = tableAt(state, this.table);
+    if (!edit || !node || text === openText || edit.version !== openVersion) {
+      this.close();
       return;
     }
-    this.write(edit.from, edit.to, beforePipe && endsWithEscape(text) ? `${text} ` : text, null);
+    const changes = state.changes({ from: edit.from, to: edit.to, insert: cellInsert(state, edit, popupSource(text, htmlEnabled())) });
+    this.view.dispatch({
+      changes,
+      selection: { anchor: changes.mapPos(this.caretOutside(node), 1) },
+      effects: closeCellEdit.of(null),
+      userEvent: 'input.type',
+      annotations: cellEditInput.of(true),
+    });
   }
 
   /** Opens the field in the cell that `key` moves to; closes it when the key moves out of the table. */
@@ -1874,7 +1896,7 @@ class CellEditor {
     const node = tableAt(state, this.table);
     const model = node ? modelOf(state, node, state.doc.sliceString(node.from, node.to)) : null;
     const cell = model ? movedCell(model, this.row, this.column, key) : null;
-    if (cell && new CellEditor(this.view, this.table, cell.row, cell.column).open()) return;
+    if (cell && new CellEditor(this.view, this.table, cell.row, cell.column).open(false)) return;
     closeFromField(this.view);
   }
 
@@ -1902,8 +1924,8 @@ class CellEditor {
     return end > start ? { from: from + start, to: from + end } : { from, to: from };
   }
 
-  private target(from: number, to: number): CellEditTarget {
-    return { table: this.table, row: this.row, column: this.column, from, to };
+  private target(from: number, to: number, popup: boolean): CellEditTarget {
+    return { table: this.table, row: this.row, column: this.column, from, to, popup };
   }
 
   /** One change of the cell content; `range` = the new content range when it is not the mapped one. */
@@ -1915,6 +1937,35 @@ class CellEditor {
       effects: range ? openCellEdit.of(range) : [],
     });
   }
+}
+
+/** The source written for `text` in the range of `edit`: a closing pipe never escaped. */
+function cellInsert(state: EditorState, edit: CellEditTarget, text: string): string {
+  const beforePipe = state.doc.sliceString(edit.to, edit.to + 1) === '|';
+  // An empty cell with no space before its closing pipe: one space on each side of the text.
+  if (edit.from === edit.to && beforePipe && text) return ` ${text} `;
+  return beforePipe && endsWithEscape(text) ? `${text} ` : text;
+}
+
+/** The cell source for the popup text: line breaks as `<br>` (HTML on) or spaces, pipes escaped. */
+function popupSource(text: string, html: boolean): string {
+  return escapeCellPipes(text.replace(/\n/g, html ? '<br>' : ' '));
+}
+
+/** The cell source of `edit` with its `<br>` line breaks as newlines. */
+function popupText(state: EditorState, edit: CellEdit): string {
+  const node = tableAt(state, edit.table);
+  const cell = node ? modelOf(state, node, state.doc.sliceString(node.from, node.to)).rows[edit.row]?.cells[edit.column] : undefined;
+  let text = '';
+  let at = edit.from;
+  for (const lineBreak of cell?.breaks ?? []) {
+    const from = edit.table + lineBreak.from;
+    const to = edit.table + lineBreak.to;
+    if (from < at || to > edit.to) continue;
+    text += `${state.doc.sliceString(at, from)}\n`;
+    at = to;
+  }
+  return text + state.doc.sliceString(at, edit.to);
 }
 
 /** A table cell holds one line: each line break becomes a space. */
@@ -2174,7 +2225,7 @@ class CellPalette implements InlineFormatter {
     this.hide();
     // The table may have moved since the selection: its position is read again.
     const cell = widgetCell(this.view, selection.td);
-    if (cell === null || !new CellEditor(this.view, cell.from, cell.row, cell.column).open()) return;
+    if (cell === null || !new CellEditor(this.view, cell.from, cell.row, cell.column).open(false)) return;
     this.view.state.facet(startDoubleClickEdit)?.(this.view);
     // After the field's own focus, which puts the caret at its end.
     queueMicrotask(() => this.applyRendered(selection, action));
@@ -2229,6 +2280,145 @@ class CellPalette implements InlineFormatter {
 }
 
 const cellPalette = ViewPlugin.fromClass(CellPalette);
+
+/** Position of the cell popup in the content of `view.scrollDOM`. */
+interface PopupPosition {
+  left: number;
+  top: number;
+}
+
+/**
+ * The cell popup: a text field below the edited cell (above it when there is no room) and an OK
+ * button. The document does not change while it is open: OK or Enter writes the cell once, Escape
+ * or a pointer down outside discards the text. Scroll and focus loss keep it open.
+ */
+class CellPopup {
+  private dom: HTMLElement | null = null;
+  private field: HTMLTextAreaElement | null = null;
+  private openText = '';
+  private openVersion = -1;
+  /** The current pointer down closed the popup: that click opens no cell editor. */
+  clickConsumed = false;
+
+  constructor(readonly view: EditorView) {}
+
+  /** Shows the popup when a popup edit opens; hides it when the edit closes. */
+  update(update: ViewUpdate): void {
+    const edit = update.state.field(cellEdit, false);
+    if (!edit?.popup) this.hide();
+    else if (hasEffect(update, openCellEdit)) this.show(edit);
+  }
+
+  /** Writes the field text into the cell (unless unchanged or changed outside); the editor gets the focus. */
+  save(): void {
+    if (this.field === null) return;
+    CellEditor.of(this.view)?.save(this.field.value, this.openText, this.openVersion);
+    this.view.focus();
+  }
+
+  discardFromClick(): void {
+    CellEditor.of(this.view)?.close();
+    this.clickConsumed = true;
+  }
+
+  /** The IDE undo or redo while the field has the focus: the field undoes or redoes its own text; false otherwise. */
+  history(redo: boolean): boolean {
+    if (this.field === null || document.activeElement !== this.field) return false;
+    document.execCommand(redo ? 'redo' : 'undo');
+    return true;
+  }
+
+  destroy(): void {
+    this.dom?.remove();
+  }
+
+  private show(edit: CellEdit): void {
+    const field = this.field ?? this.build();
+    this.openText = popupText(this.view.state, edit);
+    this.openVersion = edit.version;
+    field.value = this.openText;
+    (this.dom as HTMLElement).hidden = false;
+    this.view.requestMeasure({ key: this, read: () => this.position(), write: (position) => this.place(position) });
+    // After the focus calls of the click or double-click that opened it.
+    queueMicrotask(() => focusField(field));
+  }
+
+  private hide(): void {
+    if (this.dom !== null) this.dom.hidden = true;
+  }
+
+  private build(): HTMLTextAreaElement {
+    const dom = document.createElement('div');
+    dom.className = CELL_POPUP;
+    const field = document.createElement('textarea');
+    field.className = CELL_EDITOR;
+    field.addEventListener('keydown', (event) => this.onKey(event));
+    field.addEventListener('beforeinput', (event) => onCellFieldBeforeInput(this.view, field, event));
+    field.addEventListener('keydown', (event) => rememberDeadKeySelection(field, event));
+    field.addEventListener('compositionend', (event) => onCellFieldCompositionEnd(this.view, field, event));
+    field.addEventListener('select', () => updateCellPalette(this.view, field));
+    field.addEventListener('keyup', () => updateCellPalette(this.view, field));
+    field.addEventListener('mouseup', () => updateCellPalette(this.view, field));
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = 'OK';
+    button.addEventListener('mousedown', keepEditorFocus);
+    button.addEventListener('click', () => this.save());
+    dom.append(field, button);
+    this.view.scrollDOM.appendChild(dom);
+    this.dom = dom;
+    this.field = field;
+    return field;
+  }
+
+  /** Enter (no Shift) saves, Escape discards; other keys stay in the field (no editor keymap). */
+  private onKey(event: KeyboardEvent): void {
+    event.stopPropagation();
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeFromField(this.view);
+      return;
+    }
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    this.save();
+  }
+
+  /** Below the edited cell, above it when the popup would end below the visible scroller; within the scroller width. */
+  private position(): PopupPosition | null {
+    const edit = this.view.state.field(cellEdit, false);
+    const td = edit?.popup ? editedCell(this.view, edit) : null;
+    if (td === null || this.dom === null) return null;
+    const scroller = this.view.scrollDOM;
+    const box = scroller.getBoundingClientRect();
+    const cell = td.getBoundingClientRect();
+    const height = this.dom.offsetHeight;
+    const top = cell.bottom + height > box.bottom ? cell.top - height : cell.bottom;
+    const left = Math.max(0, Math.min(cell.left - box.left, scroller.clientWidth - this.dom.offsetWidth));
+    return { left: left + scroller.scrollLeft, top: top - box.top + scroller.scrollTop };
+  }
+
+  private place(position: PopupPosition | null): void {
+    if (position === null || this.dom === null) return;
+    this.dom.style.left = `${position.left}px`;
+    this.dom.style.top = `${position.top}px`;
+  }
+}
+
+const cellPopup = ViewPlugin.fromClass(CellPopup);
+
+/** The IDE undo or redo while the cell popup's field has the focus: the field undoes or redoes its text; false otherwise. */
+export function cellPopupHistory(view: EditorView, redo: boolean): boolean {
+  return view.plugin(cellPopup)?.history(redo) ?? false;
+}
+
+/** The rendered cell of `edit` in its table widget, or null. */
+function editedCell(view: EditorView, edit: CellEdit): HTMLElement | null {
+  for (const wrap of view.contentDOM.querySelectorAll<HTMLElement>('.md-table-wrap')) {
+    if (view.posAtDOM(wrap) === edit.table) return wrap.querySelector<HTMLElement>(`[data-row="${edit.row}"][data-col="${edit.column}"]`);
+  }
+  return null;
+}
 
 function focusField(field: HTMLTextAreaElement): void {
   if (!field.isConnected) return;
@@ -2358,13 +2548,16 @@ function historyCommand(event: KeyboardEvent): 'undo' | 'redo' | null {
 
 /** Focus left the editor (not only the window): the cell editor closes. */
 function closeWhenFocusLeft(view: EditorView): void {
+  // The cell popup stays open when the focus leaves.
+  if (view.state.field(cellEdit, false)?.popup) return;
   if (document.hasFocus() && !view.dom.contains(document.activeElement)) CellEditor.of(view)?.close();
 }
 
 /** Opens the cell editor in the rendered table cell of a mouse event; false when there is none. */
 export function openCellAtEvent(view: EditorView, event: MouseEvent): boolean {
+  if (view.plugin(cellPopup)?.clickConsumed) return false;
   const hit = widgetCell(view, event.target);
-  return hit !== null && new CellEditor(view, hit.from, hit.row, hit.column).open();
+  return hit !== null && new CellEditor(view, hit.from, hit.row, hit.column).open(tableCellPopupEnabled());
 }
 
 interface TableHit {
@@ -2421,8 +2614,10 @@ export function posAtEvent(view: EditorView, event: MouseEvent): number | null {
  * double-click: the caret goes to the cell source (the table then shows its source).
  */
 function selectCell(view: EditorView, wrap: HTMLElement, target: Element): void {
+  // The pointer down of this click closed the cell popup.
+  if (view.plugin(cellPopup)?.clickConsumed) return;
   const hit = widgetCell(view, target);
-  if (hit && !view.state.readOnly && !view.state.facet(awaitingDoubleClick) && new CellEditor(view, hit.from, hit.row, hit.column).open()) return;
+  if (hit && !view.state.readOnly && !view.state.facet(awaitingDoubleClick) && new CellEditor(view, hit.from, hit.row, hit.column).open(tableCellPopupEnabled())) return;
   view.dispatch({ selection: { anchor: hit ? hit.pos : view.posAtDOM(wrap) } });
   view.focus();
 }
@@ -2716,9 +2911,19 @@ function clicks(command: (c: Command) => void): Extension {
   });
 }
 
-/** A pointer down anywhere but in the cell editor or on a table cell closes the cell editor (a cell press moves it). */
+/**
+ * A pointer down anywhere but in the cell editor or on a table cell closes the cell editor (a cell press moves it).
+ * A pointer down anywhere but in the cell popup or its format palette discards the popup; its click opens no cell editor.
+ */
 function closeOnPointerDown(view: EditorView, target: EventTarget | null): void {
-  if (!view.state.field(cellEdit, false)) return;
+  const popup = view.plugin(cellPopup);
+  if (popup) popup.clickConsumed = false;
+  const edit = view.state.field(cellEdit, false);
+  if (!edit) return;
+  if (edit.popup) {
+    if (!(target instanceof Element && (target.closest(`.${CELL_POPUP}`) || target.closest(`.${CELL_PALETTE}`)))) popup?.discardFromClick();
+    return;
+  }
   if (target instanceof Element && (target.closest(`.${CELL_EDITOR}`) || target.closest(`.${CELL_PALETTE}`) || (target.closest('.md-table-wrap [data-row]') && !target.closest(`.${TABLE_BUTTON}`)))) return;
   CellEditor.of(view)?.close();
 }
@@ -2736,7 +2941,7 @@ const cellEditCloser = ViewPlugin.fromClass(
   },
 );
 
-function hasEffect(u: ViewUpdate, type: StateEffectType<null>): boolean {
+function hasEffect<T>(u: ViewUpdate, type: StateEffectType<T>): boolean {
   return u.transactions.some((tr) => tr.effects.some((e) => e.is(type)));
 }
 
@@ -2763,5 +2968,5 @@ const codeLinksPlugin = ViewPlugin.fromClass(
 );
 
 export function livePreview(command: (c: Command) => void): Extension {
-  return [cellEdit, columnWidths, pageCommand.of(command), cellEditCloser, cellPalette, inlinePlugin, tableField, windowPlugin, codeLinksPlugin, clicks(command)];
+  return [cellEdit, columnWidths, pageCommand.of(command), cellEditCloser, cellPopup, cellPalette, inlinePlugin, tableField, windowPlugin, codeLinksPlugin, clicks(command)];
 }
