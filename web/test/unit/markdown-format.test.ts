@@ -1,7 +1,7 @@
-// L1: an inline format toggles on the selection; the inner text stays selected with the same direction.
+// L1: an inline format toggles on the selection; the inner text stays selected with the same direction. A link wraps it.
 import { describe, expect, it } from 'vitest';
 
-import { type FormatEdit, type InlineFormat, toggleInline } from '../../src/markdown-format';
+import { type FormatEdit, type InlineFormat, insertLink, toggleInline } from '../../src/markdown-format';
 
 /** Text with `|` around the selection (a selection from left to right). */
 interface Case { input: string; format: InlineFormat; output: string }
@@ -44,5 +44,13 @@ describe('toggleInline', () => {
       const backward = toggleInline(text, to, from, format);
       expect([backward.anchor, backward.head]).toEqual([forward.head, forward.anchor]);
     }
+  });
+});
+
+describe('insertLink', () => {
+  it('wraps the selection as link text and puts the caret inside the empty destination', () => {
+    const edit = insertLink('see word', 4, 8);
+    expect(applyEdit('see word', edit)).toBe('see [word]()');
+    expect([edit.anchor, edit.head]).toEqual([11, 11]);
   });
 });

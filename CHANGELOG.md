@@ -10,7 +10,8 @@
 - Edit mode: typing `*`, `_`, `~`, `` ` `` or `$` with text selected puts the character around the
   selection (type it twice for bold or strikethrough), also in table cells and with dead keys.
 - Edit mode: a format palette shows above selected text, with buttons to toggle bold, italic,
-  strikethrough and inline code. With double-click edit on, a palette button starts the edit.
+  strikethrough and inline code, to make a link, to set the header level and to toggle bullet,
+  numbered and task lists. With double-click edit on, a palette button starts the edit.
 
 ## 1.0.4
 

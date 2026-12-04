@@ -397,6 +397,33 @@ test('format palette: shows above a selection, Bold toggles it, Escape hides it;
   await expect(palette).toBeVisible();
 });
 
+test('format palette: list buttons toggle on the selected lines and the Header menu sets the level after a list marker', async ({ page, guard }) => {
+  void guard;
+  await gotoHarness(page);
+  await page.evaluate(() => window.__harness.load('d1', 'one\n\ntwo'));
+  await settings(page, {});
+  const palette = page.locator('.md-format-palette');
+  const hostText = () => page.evaluate(() => window.__harness.hostText('d1'));
+  await page.evaluate(() => window.__harness.edit({ kind: 'select', ranges: [[0, 8]] }));
+  await palette.locator('.md-format-button[title="Numbered list"]').click();
+  await page.evaluate(() => window.__harness.settled());
+  expect(await hostText()).toBe('1. one\n\n2. two');
+  await palette.locator('.md-format-button[title="Numbered list"]').click();
+  await page.evaluate(() => window.__harness.settled());
+  expect(await hostText()).toBe('one\n\ntwo');
+  await palette.locator('.md-format-button[title="Header"]').click();
+  await palette.locator('.md-format-header-item', { hasText: 'H2' }).click();
+  await page.evaluate(() => window.__harness.settled());
+  expect(await hostText()).toBe('## one\n\n## two');
+  await page.evaluate(() => window.__harness.load('d2', '- item'));
+  await frames(page, 2);
+  await page.evaluate(() => window.__harness.edit({ kind: 'select', ranges: [[2, 6]] }));
+  await palette.locator('.md-format-button[title="Header"]').click();
+  await palette.locator('.md-format-header-item', { hasText: 'H2' }).click();
+  await page.evaluate(() => window.__harness.settled());
+  expect(await page.evaluate(() => window.__harness.hostText('d2'))).toBe('- ## item');
+});
+
 test('vim on: Bold on a visual selection formats it and Vim stays in visual mode', async ({ page, guard }) => {
   void guard;
   await gotoHarness(page);

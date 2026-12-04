@@ -108,3 +108,12 @@ export function toggleInline(text: string, anchor: number, head: number, format:
   const changes = [{ from, to: from + length, insert: '' }, { from: to - length, to, insert: '' }];
   return selectedEdit(changes, from, to - 2 * length, backward);
 }
+
+/** Wraps the range as the text of a Markdown link with an empty destination; the caret goes inside `()`. */
+export function insertLink(text: string, anchor: number, head: number): FormatEdit {
+  const from = Math.min(anchor, head);
+  const to = Math.max(anchor, head);
+  const changes = [{ from, to: from, insert: '[' }, { from: to, to, insert: ']()' }];
+  const caret = to + 3;
+  return { changes, anchor: caret, head: caret };
+}
