@@ -7,8 +7,6 @@ import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.DataContext
 import com.intellij.openapi.actionSystem.PlatformCoreDataKeys
 import com.intellij.openapi.actionSystem.impl.SimpleDataContext
-import com.intellij.openapi.editor.actions.CaretStop
-import com.intellij.openapi.editor.ex.EditorSettingsExternalizable
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.keymap.KeymapManager
 import com.intellij.openapi.util.Disposer
@@ -76,17 +74,6 @@ class PageEditorActionsTest : BasePlatformTestCase() {
         return e.presentation.isEnabled
     }
 
-    private fun stopName(stop: CaretStop): String =
-        if (stop.isAtStart && stop.isAtEnd) "both" else if (stop.isAtStart) "start" else if (stop.isAtEnd) "end" else "none"
-
-    private fun expectedCaretStops(): JsonObject {
-        val options = EditorSettingsExternalizable.getInstance().caretStopOptions
-        return JsonParser.parseString(
-            """{"backward": {"word": "${stopName(options.backwardPolicy.wordStop)}", "line": "${stopName(options.backwardPolicy.lineStop)}"},
-               "forward": {"word": "${stopName(options.forwardPolicy.wordStop)}", "line": "${stopName(options.forwardPolicy.lineStop)}"}}"""
-        ).asJsonObject
-    }
-
     fun testEveryEditorActionUsesItsShortcutAndRunsInThePage() {
         val fixture = JsonParser.parseString(Files.readString(Path.of("protocol/fixtures/messages/editor-action.json"))).asJsonObject
         val ids = fixture["ids"].asJsonArray
@@ -108,7 +95,7 @@ class PageEditorActionsTest : BasePlatformTestCase() {
             assertEquals("editorAction", message["type"].asString)
             assertEquals(docId, message["docId"].asString)
             assertEquals(id, message["action"].asString)
-            assertEquals(expectedCaretStops(), message["caretStops"])
+            assertNull(message["caretStops"])
             page.sent.clear()
         }
     }

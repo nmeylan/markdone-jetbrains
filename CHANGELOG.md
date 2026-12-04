@@ -5,6 +5,9 @@
 - Edit mode: the table cell popup opens as wide as the cell and can be resized with the handle at its
   bottom right corner.
 - Compatibility: no more use of an IntelliJ API that is deprecated in newer IDE versions.
+- Edit mode: word moves (Ctrl+Left/Right) use the IntelliJ default caret stops (stop at the end of a
+  word going right, at the start going left); the IDE "Caret movement" option no longer applies to
+  the page.
 
 ## 1.0.6
 

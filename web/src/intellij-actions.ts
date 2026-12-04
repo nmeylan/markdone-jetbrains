@@ -25,7 +25,7 @@ import { type ChangeSpec, CharCategory, EditorSelection, type EditorState, type 
 import type { Command, EditorView } from '@codemirror/view';
 
 import { awaitingDoubleClick } from './edit-mode';
-import type { CaretStop, CaretStopPolicy, CaretStops, EditorActionId } from './protocol';
+import type { EditorActionId } from './protocol';
 
 const EMPTY: readonly EditorSelection[] = [];
 const pushSelection = StateEffect.define<EditorSelection>();
@@ -125,6 +125,23 @@ function joinLines(view: EditorView): boolean {
   view.dispatch(spec, { scrollIntoView: true, userEvent: 'delete.join' });
   return true;
 }
+
+/** IntelliJ caret stop of the "Caret movement" option: at a word or line start, end, both, or none. */
+type CaretStop = 'none' | 'start' | 'end' | 'both';
+interface CaretStopPolicy {
+  word: CaretStop;
+  line: CaretStop;
+}
+interface CaretStops {
+  backward: CaretStopPolicy;
+  forward: CaretStopPolicy;
+}
+
+/** The IntelliJ default "Caret movement" option. */
+const CARET_STOPS: CaretStops = {
+  backward: { word: 'start', line: 'end' },
+  forward: { word: 'end', line: 'start' },
+};
 
 function matchesStop(stop: CaretStop, atStart: boolean, atEnd: boolean): boolean {
   switch (stop) {
@@ -242,10 +259,10 @@ function canEdit(state: EditorState): boolean {
 }
 
 /** Runs `action` on the document of `view`; edit actions do nothing while it is read-only or waits for a double-click. */
-export function runEditorAction(view: EditorView, action: EditorActionId, caretStops: CaretStops): void {
+export function runEditorAction(view: EditorView, action: EditorActionId): void {
   if (isWordMove(action)) {
     const word = WORD_MOVES[action];
-    moveByWordStop(view, word.forward, word.extend, word.forward ? caretStops.forward : caretStops.backward);
+    moveByWordStop(view, word.forward, word.extend, word.forward ? CARET_STOPS.forward : CARET_STOPS.backward);
     return;
   }
   if (isEditAction(action) && !canEdit(view.state)) return;

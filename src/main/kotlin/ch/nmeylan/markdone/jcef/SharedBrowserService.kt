@@ -23,12 +23,8 @@ import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.editor.Document
-import com.intellij.openapi.editor.actions.CaretStop
-import com.intellij.openapi.editor.actions.CaretStopOptions
-import com.intellij.openapi.editor.actions.CaretStopPolicy
 import com.intellij.openapi.editor.colors.EditorColorsListener
 import com.intellij.openapi.editor.colors.EditorColorsManager
-import com.intellij.openapi.editor.ex.EditorSettingsExternalizable
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileDocumentManagerListener
 import com.intellij.openapi.fileEditor.FileEditorManager
@@ -289,7 +285,6 @@ class SharedBrowserService : Disposable {
                 addProperty("type", "editorAction")
                 addProperty("docId", docId)
                 addProperty("action", action)
-                add("caretStops", caretStopsJson(EditorSettingsExternalizable.getInstance().caretStopOptions))
             })
             return
         }
@@ -1010,24 +1005,6 @@ class SharedBrowserService : Disposable {
                 addProperty("fontSizePx", scheme.editorFontSize)
                 addProperty("zoom", MdSettings.getInstance().zoom)
             }
-        }
-
-        /** `caretStops` of `editorAction`: the IntelliJ "Caret movement" option. */
-        private fun caretStopsJson(options: CaretStopOptions): JsonObject = JsonObject().apply {
-            add("backward", caretStopPolicyJson(options.backwardPolicy))
-            add("forward", caretStopPolicyJson(options.forwardPolicy))
-        }
-
-        private fun caretStopPolicyJson(policy: CaretStopPolicy): JsonObject = JsonObject().apply {
-            addProperty("word", caretStopName(policy.wordStop))
-            addProperty("line", caretStopName(policy.lineStop))
-        }
-
-        private fun caretStopName(stop: CaretStop): String = when {
-            stop.isAtStart && stop.isAtEnd -> "both"
-            stop.isAtStart -> "start"
-            stop.isAtEnd -> "end"
-            else -> "none"
         }
     }
 }

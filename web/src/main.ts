@@ -492,7 +492,7 @@ function applyEditorAction(msg: Extract<IdeMessage, { type: 'editorAction' }>): 
     applyHistoryAction(msg.action);
     return;
   }
-  runEditorAction(view, msg.action, msg.caretStops);
+  runEditorAction(view, msg.action);
 }
 
 /** The IDE undo/redo: in the cell popup's focused field, on its own text; else sent back as a page command. */

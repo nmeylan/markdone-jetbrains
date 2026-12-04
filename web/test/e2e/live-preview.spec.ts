@@ -527,7 +527,7 @@ test('cell popup: Escape and a click outside discard its text; scroll and blur k
   await page.keyboard.press('ControlOrMeta+z');
   await expect(field).toHaveValue('2');
   await page.keyboard.type('r');
-  await page.evaluate(() => window.__harness.send({ type: 'editorAction', docId: 'd1', action: '$Undo', caretStops: { backward: { word: 'start', line: 'both' }, forward: { word: 'start', line: 'both' } } }));
+  await page.evaluate(() => window.__harness.send({ type: 'editorAction', docId: 'd1', action: '$Undo' }));
   await expect(field).toHaveValue('2');
   expect(await sent(page, 'command')).toEqual([]);
   expect(await page.evaluate(() => window.__harness.docText('d1'))).toBe(doc);

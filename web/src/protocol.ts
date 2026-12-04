@@ -32,19 +32,7 @@ export type IdeMessage =
   | { type: 'css'; global: string; project: string | null }
   | { type: 'settings'; remoteImages: boolean; math: boolean; mermaid: boolean; highlight: boolean; softBreaks: boolean; drawio: boolean; drawioPattern: string; html: boolean; style: MdStyle; doubleClickEdit: boolean; formatPalette: boolean; tableCellPopup: boolean; notesList: boolean; noteRanges: boolean; vim: boolean; vimrc: VimMapping[]; colorTheme: MdColorTheme }
   | { type: 'fileChanged'; docId: string; path: string }
-  | { type: 'editorAction'; docId: string; action: EditorActionId | HistoryActionId; caretStops: CaretStops };
-
-/** IntelliJ caret stop of the "Caret movement" option: at a word or line start, end, both, or none. */
-export type CaretStop = 'none' | 'start' | 'end' | 'both';
-export interface CaretStopPolicy {
-  word: CaretStop;
-  line: CaretStop;
-}
-export interface CaretStops {
-  backward: CaretStopPolicy;
-  forward: CaretStopPolicy;
-}
-const CARET_STOPS: readonly string[] = ['none', 'start', 'end', 'both'] satisfies CaretStop[];
+  | { type: 'editorAction'; docId: string; action: EditorActionId | HistoryActionId };
 
 /** IntelliJ editor action IDs the page runs (`editorAction`). */
 export type EditorActionId =
@@ -186,7 +174,7 @@ export function hostFunction(msg: PageMessage): 'ready' | 'patch' | 'link' | 'co
   }
 }
 
-type FieldKind = 'number' | 'offset' | 'offset?' | 'string' | 'boolean' | 'string|null' | 'changes' | 'selection?' | 'style' | 'mappings' | 'colorTheme' | 'strings' | 'pattern' | 'filePath' | 'editorAction' | 'caretStops';
+type FieldKind = 'number' | 'offset' | 'offset?' | 'string' | 'boolean' | 'string|null' | 'changes' | 'selection?' | 'style' | 'mappings' | 'colorTheme' | 'strings' | 'pattern' | 'filePath' | 'editorAction';
 
 const FIELDS: Record<IdeMessage['type'], Record<string, FieldKind>> = {
   open: { docId: 'string', writable: 'boolean' },
@@ -201,7 +189,7 @@ const FIELDS: Record<IdeMessage['type'], Record<string, FieldKind>> = {
   paths: { docId: 'string', exist: 'strings', missing: 'strings' },
   commits: { docId: 'string', exist: 'strings', missing: 'strings' },
   fileChanged: { docId: 'string', path: 'filePath' },
-  editorAction: { docId: 'string', action: 'editorAction', caretStops: 'caretStops' },
+  editorAction: { docId: 'string', action: 'editorAction' },
   theme: { dark: 'boolean', fontFamily: 'string', fontSizePx: 'number', zoom: 'number' },
   css: { global: 'string', project: 'string|null' },
   settings: { remoteImages: 'boolean', math: 'boolean', mermaid: 'boolean', highlight: 'boolean', softBreaks: 'boolean', drawio: 'boolean', drawioPattern: 'pattern', html: 'boolean', style: 'style', doubleClickEdit: 'boolean', formatPalette: 'boolean', tableCellPopup: 'boolean', notesList: 'boolean', noteRanges: 'boolean', vim: 'boolean', vimrc: 'mappings', colorTheme: 'colorTheme' },
@@ -216,14 +204,6 @@ function exactKeys(value: unknown, keys: string[]): value is Record<string, unkn
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   const own = Object.keys(value);
   return own.length === keys.length && keys.every((k) => Object.hasOwn(value, k));
-}
-
-function isCaretStopPolicy(value: unknown): boolean {
-  return exactKeys(value, ['word', 'line']) && isCaretStop(value['word']) && isCaretStop(value['line']);
-}
-
-function isCaretStop(value: unknown): boolean {
-  return typeof value === 'string' && CARET_STOPS.includes(value);
 }
 
 function fieldOk(value: unknown, kind: FieldKind): boolean {
@@ -280,8 +260,6 @@ function fieldOk(value: unknown, kind: FieldKind): boolean {
       return typeof value === 'string' && COLOR_THEMES.includes(value);
     case 'editorAction':
       return typeof value === 'string' && EDITOR_ACTIONS.includes(value);
-    case 'caretStops':
-      return exactKeys(value, ['backward', 'forward']) && isCaretStopPolicy(value['backward']) && isCaretStopPolicy(value['forward']);
     case 'selection?':
       return value === undefined || (exactKeys(value, ['anchor', 'head']) && isOffset(value['anchor']) && isOffset(value['head']));
   }

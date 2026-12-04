@@ -162,8 +162,7 @@ Through `command`:
 { type: "paths",    docId: string, exist: string[], missing: string[] }  // 2.6: answer to `pathsExist` (each ≤ 16)
 { type: "commits",  docId: string, exist: string[], missing: string[] }  // 2.10: answer to `commitsExist` (each ≤ 16)
 { type: "fileChanged", docId: string, path: string }  // 2.7: a .drawio file that the page loaded changed on disk; path = as the page requested it (1..1000 chars)
-{ type: "editorAction", docId: string, action: string,  // 2.12: run an IntelliJ editor action; see "IntelliJ editor actions"
-                    caretStops: { backward: { word: Stop, line: Stop }, forward: { word: Stop, line: Stop } } } // Stop = "none" | "start" | "end" | "both"
+{ type: "editorAction", docId: string, action: string }  // 2.12: run an IntelliJ editor action; see "IntelliJ editor actions"
 { type: "theme",    dark: boolean, fontFamily: string, fontSizePx: number, zoom: number }
 { type: "css",      global: string, project: string | null }   // M2
 { type: "settings", remoteImages: boolean,                        // M2 (default false)
@@ -310,7 +309,8 @@ The page renders `![alt](src)` with:
   to the parent syntax node (never the whole document). Each step pushes the replaced selection on a
   stack of the document; `EditorUnSelectWord` restores the top of the stack. Any other selection change
   or edit clears the stack.
-- Word moves stop by `caretStops` (IntelliJ "Caret movement" option). Character categories come from
+- Word moves stop by the fixed IntelliJ default "Caret movement" option (the IDE option does not
+  apply). Character categories come from
   CodeMirror `charCategorizer`; outside the document and at a line break the category is space.
 
   | Stop | At position `i` |
@@ -319,9 +319,8 @@ The page renders `![alt](src)` with:
   | word end | category before `i` is not space and differs from the one after `i` |
   | line start / end | start / end of a line |
 
-  `start` = start stops, `end` = end stops, `both` = both, `none` = no stop. Forward: the smallest
-  `i` after the caret that is a stop of `forward.word` or `forward.line`, else the document end.
-  Backward: the largest `i` before the caret with `backward`, else 0.
+  Forward: the smallest `i` after the caret that is a word end or a line start, else the document
+  end. Backward: the largest `i` before the caret that is a word start or a line end, else 0.
 
 ## File paths in code (protocol 2.6)
 
