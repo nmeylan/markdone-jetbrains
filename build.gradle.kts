@@ -3,6 +3,86 @@ import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 
 fun properties(key: String) = project.findProperty(key).toString()
 
+/** Change notes of the plugin from CHANGELOG.md; an object, so the configuration cache does not serialize the script. */
+object ChangeNotes {
+    /** Bullets of the `## <version>` section of CHANGELOG.md as an HTML list; indented lines continue a bullet. */
+    fun changeNotesHtml(changelog: String, version: String): String {
+        val html = StringBuilder("<ul>")
+        var inSection = false
+        var inBullet = false
+        for (line in changelog.lines()) {
+            if (line.startsWith("## ")) {
+                if (inSection) break
+                inSection = line == "## $version" || line.startsWith("## $version ")
+                continue
+            }
+            if (!inSection) continue
+            if (line.startsWith("- ")) {
+                if (inBullet) html.append("</li>")
+                html.append("<li>").append(inlineHtml(line.removePrefix("- ")))
+                inBullet = true
+            } else if (inBullet && line.isNotBlank() && line[0].isWhitespace()) {
+                html.append(' ').append(inlineHtml(line.trim()))
+            } else if (inBullet) {
+                html.append("</li>")
+                inBullet = false
+            }
+        }
+        if (inBullet) html.append("</li>")
+        return html.append("</ul>").toString()
+    }
+
+    /** Escapes HTML and turns code spans (`x`, `` x ``) into `<code>`. */
+    fun inlineHtml(markdown: String): String {
+        val text = markdown.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        val html = StringBuilder()
+        var index = 0
+        while (index < text.length) {
+            if (text[index] != '`') {
+                html.append(text[index])
+                index++
+                continue
+            }
+            var runEnd = index
+            while (runEnd < text.length && text[runEnd] == '`') runEnd++
+            val runLength = runEnd - index
+            val close = closingBacktickRun(text, runEnd, runLength)
+            if (close < 0) {
+                html.append(text, index, runEnd)
+            } else {
+                html.append("<code>").append(codeSpanContent(text.substring(runEnd, close))).append("</code>")
+                runEnd = close + runLength
+            }
+            index = runEnd
+        }
+        return html.toString()
+    }
+
+    /** Start of the next run of exactly [length] backticks from [from], or -1. */
+    fun closingBacktickRun(text: String, from: Int, length: Int): Int {
+        var index = from
+        while (index < text.length) {
+            if (text[index] != '`') {
+                index++
+                continue
+            }
+            var runEnd = index
+            while (runEnd < text.length && text[runEnd] == '`') runEnd++
+            if (runEnd - index == length) return index
+            index = runEnd
+        }
+        return -1
+    }
+
+    /** CommonMark: one space is stripped on each side, so `` ` `` shows a lone backtick. */
+    fun codeSpanContent(content: String): String =
+        if (content.length >= 2 && content.startsWith(' ') && content.endsWith(' ') && content.isNotBlank()) {
+            content.substring(1, content.length - 1)
+        } else {
+            content
+        }
+}
+
 plugins {
     id("java")
     id("org.jetbrains.kotlin.jvm") version "2.3.20"
@@ -45,15 +125,9 @@ intellijPlatform {
             sinceBuild = properties("pluginSinceBuild")
             untilBuild = provider { null }
         }
-        // Bullets of the current version's section in CHANGELOG.md, as HTML.
         val pluginVersion = properties("pluginVersion")
         changeNotes = providers.fileContents(layout.projectDirectory.file("CHANGELOG.md")).asText.map { text ->
-            text.lines()
-                .dropWhile { it != "## $pluginVersion" && !it.startsWith("## $pluginVersion ") }
-                .drop(1)
-                .takeWhile { !it.startsWith("## ") }
-                .filter { it.startsWith("- ") }
-                .joinToString("", "<ul>", "</ul>") { "<li>${it.removePrefix("- ")}</li>" }
+            ChangeNotes.changeNotesHtml(text, pluginVersion)
         }
     }
 
