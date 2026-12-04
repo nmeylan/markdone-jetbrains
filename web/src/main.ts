@@ -16,7 +16,7 @@ import { setPathRequester } from './paths';
 import { setCommitRequester } from './commits';
 import { Controller, type FetchResult, RESTORE_FRAMES, type ViewPort, lookRestoring, movesView } from './controller';
 import { EditMode } from './edit-mode';
-import { formatPalette, setFormatPaletteEnabled } from './format-palette';
+import { formatPalette, formatPaletteToggled, setFormatPaletteEnabled } from './format-palette';
 import { runEditorAction, selectionStack } from './intellij-actions';
 import { markdownLanguage } from './language';
 import { drawioFileChanged, hasTableSelection, livePreview, openCellAtEvent, posAtEvent, refresh, setDarkTheme, setRenderSettings, tableAtEvent, withCurrentSettings } from './live-preview';
@@ -456,7 +456,7 @@ let renderSettingsChanged = false;
 function applySettings(msg: Extract<IdeMessage, { type: 'settings' }>): void {
   renderSettingsChanged = setRenderSettings(msg) || renderSettingsChanged;
   editMode.apply(msg);
-  setFormatPaletteEnabled(msg.formatPalette);
+  if (setFormatPaletteEnabled(msg.formatPalette)) view.dispatch({ effects: formatPaletteToggled.of(null) });
   changeLook('settings', () => {
     document.documentElement.dataset['mdStyle'] = msg.style;
     document.documentElement.dataset['mdColorTheme'] = msg.colorTheme;

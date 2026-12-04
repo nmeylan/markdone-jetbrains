@@ -397,7 +397,7 @@ test('format palette: shows above a selection, Bold toggles it, Escape hides it;
   await expect(palette).toBeVisible();
 });
 
-test('format palette setting: off, a selection shows no palette; on, it shows', async ({ page, guard }) => {
+test('format palette setting: off, a selection shows no palette; on, it shows; off again hides the open palette', async ({ page, guard }) => {
   void guard;
   await gotoHarness(page);
   await page.evaluate(() => window.__harness.load('d1', 'a word b\n'));
@@ -409,6 +409,8 @@ test('format palette setting: off, a selection shows no palette; on, it shows', 
   await settings(page, { formatPalette: true });
   await page.evaluate(() => window.__harness.edit({ kind: 'select', ranges: [[2, 6]] }));
   await expect(palette).toBeVisible();
+  await settings(page, { formatPalette: false });
+  await expect(palette).toHaveCount(0);
 });
 
 test('format palette: list buttons toggle on the selected lines and the Header menu sets the level after a list marker', async ({ page, guard }) => {

@@ -64,8 +64,14 @@ const mouseSelecting = StateEffect.define<boolean>();
 /** The `formatPalette` setting: off, no palette shows (main editor and cell editor). */
 let paletteEnabled = true;
 
-export function setFormatPaletteEnabled(enabled: boolean): void {
+/** A change of the `formatPalette` setting: the palettes show or hide without a selection change. */
+export const formatPaletteToggled = StateEffect.define<null>();
+
+/** Returns true when the value changed. */
+export function setFormatPaletteEnabled(enabled: boolean): boolean {
+  if (enabled === paletteEnabled) return false;
   paletteEnabled = enabled;
+  return true;
 }
 
 export function formatPaletteEnabled(): boolean {

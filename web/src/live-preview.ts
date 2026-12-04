@@ -29,7 +29,7 @@ import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate
 import type { SyntaxNode, SyntaxNodeRef } from '@lezer/common';
 
 import { awaitingDoubleClick, endDoubleClickEdit } from './edit-mode';
-import { ColorControl, type InlineFormatter, type RangeFormat, appendInlineButtons, formatPaletteEnabled, rangeEdit } from './format-palette';
+import { ColorControl, type InlineFormatter, type RangeFormat, appendInlineButtons, formatPaletteEnabled, formatPaletteToggled, rangeEdit } from './format-palette';
 import { type FormatEdit, setColor } from './markdown-format';
 import { docIdFacet } from './controller';
 import { DEFAULT_PATTERN, type DrawioRef, parseDrawioRef } from './drawio-ref';
@@ -1982,6 +1982,15 @@ function selectionHasLineFeed(field: HTMLTextAreaElement): boolean {
   return lineFeed !== -1 && lineFeed < field.selectionEnd;
 }
 
+function settingToggled(update: ViewUpdate): boolean {
+  for (const transaction of update.transactions) {
+    for (const effect of transaction.effects) {
+      if (effect.is(formatPaletteToggled)) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * The format palette of the cell editor: inline buttons only, above the top of the field while its
  * selection is not empty. Built at its first use; a scroll hides it until the next selection check.
@@ -2026,6 +2035,7 @@ class CellPalette implements InlineFormatter {
     if (this.field === null) return;
     const edit = update.state.field(cellEdit, false);
     if (!edit || edit.row !== this.row || edit.column !== this.column) this.hide();
+    else if (settingToggled(update)) this.check(this.field);
   }
 
   format(format: RangeFormat): void {
