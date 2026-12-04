@@ -116,6 +116,7 @@ const { EditorView } = await import('@codemirror/view');
 const { resetStats, stats, tableField } = await import('../src/live-preview');
 const { boundaryField, windowConfig, windowStats } = await import('../src/windowed/windowed-parser');
 const { heavyStats } = await import('../src/heavy/cache');
+const { noteStats } = await import('../src/notes');
 const { scopedCss } = await import('../src/theme');
 
 /** Syntax nodes (not Document) in the viewport: 0 = not parsed there, so not decorated. */
@@ -270,6 +271,8 @@ const harness = {
   sanitizeHtml: async (src: string, docId: string, remoteImages: boolean) => (await import('../src/heavy/html')).sanitizeHtml(src, docId, remoteImages),
   /** Windowed parse (src/windowed/): counters, and whether the boundary index is scanned to the end (idle prefetch done). */
   windowStats: () => ({ ...windowStats }),
+  /** Note scans: count, last and max duration. */
+  noteStats: () => ({ ...noteStats }),
   indexDone(): boolean {
     const idx = view.state.field(boundaryField, false);
     return !idx || idx.done || view.state.doc.length < windowConfig.minLength;

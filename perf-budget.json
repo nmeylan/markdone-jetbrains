@@ -136,6 +136,10 @@
     "commitsExistBatchMs": {
       "unit": "ms",
       "budget": null
+    },
+    "noteScanHugeMs": {
+      "unit": "ms",
+      "budget": 16
     }
   }
 }

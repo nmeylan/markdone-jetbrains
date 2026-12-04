@@ -347,6 +347,19 @@ test('jump to the end of huge.md: decorated frame (at once, after the index pref
   });
 });
 
+// The note scan runs once at open (default settings: notes on); it must stay under one frame.
+test('note scan of huge.md at open (noteScanHugeMs)', async ({ page, guard }) => {
+  void guard;
+  test.setTimeout(120_000);
+  await gotoHarness(page);
+  await openDoc(page, 'n', hugeText());
+  await frames(page, 2);
+  const noteStats = await page.evaluate(() => window.__harness.noteStats());
+  console.log(`note scan of huge.md: ${JSON.stringify(noteStats)}`);
+  expect(noteStats.scans).toBeGreaterThanOrEqual(1);
+  mergeReport('perf.json', { noteScanHugeMs: round(noteStats.maxScanMs) });
+});
+
 /*
  * A document without safe boundaries (one 6 MB loose list) uses the normal parser. Not
  * budgeted (over budget by design); typing must stay correct (page text = host text).
