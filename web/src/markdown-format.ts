@@ -120,7 +120,7 @@ export function insertLink(text: string, anchor: number, head: number): FormatEd
 
 const COLOR_SPAN_OPEN = /<span style="color: ?([^";<>]*)">$/;
 const COLOR_SPAN_CLOSE = '</span>';
-const COLOR_SPAN = /^<span style="color: ?([^";<>]*)">[\s\S]*<\/span>$/;
+const COLOR_SPAN = /^<span style="color: ?([^";<>]*)">(?:(?!<\/?span)[\s\S])*<\/span>$/;
 const COLOR_PROPERTY = 'style="color:';
 
 /** The change that replaces the color value, of length `length`, of a `<span style="color:…">` tag at `tagStart`. */

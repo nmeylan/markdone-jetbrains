@@ -63,6 +63,10 @@ describe('setColor', () => {
       { input: 'a <span style="color:#ff0000">|w|</span> b', output: 'a <span style="color:#00ff00">|w|</span> b' },
       { input: 'a <span style="color: red">|w|</span> b', output: 'a <span style="color: #00ff00">|w|</span> b' },
       { input: 'a |<span style="color:#ff0000">w</span>| b', output: 'a |<span style="color:#00ff00">w</span>| b' },
+      {
+        input: '|<span style="color:red">a</span> b <span style="color:blue">c</span>|',
+        output: '<span style="color:#00ff00">|<span style="color:red">a</span> b <span style="color:blue">c</span>|</span>',
+      },
     ];
     for (const { input, output } of cases) {
       const from = input.indexOf('|');
