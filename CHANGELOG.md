@@ -2,6 +2,8 @@
 
 ## 1.0.5
 
+- Notes: a quote that starts with l12, rl-3 or rl+3 colours the lines it refers to (colour in the CSS
+  variables dialog, can be turned off in the settings).
 - Edit mode: a click on a table cell opens a larger text field below the cell. Shift+Enter adds a line
   break; OK or Enter writes the cell in one step, Escape or a click outside cancels. The option "Edit
   table cells in a popup" (on by default) turns this off to edit the text in the cell itself.

@@ -140,6 +140,10 @@
     "noteScanHugeMs": {
       "unit": "ms",
       "budget": 16
+    },
+    "keystrokeProcessingNoteRangesMs": {
+      "unit": "ms",
+      "budget": null
     }
   }
 }

@@ -163,6 +163,7 @@ object CssVariableCatalog {
         CssVariable("--md-link", "Link color", colors, color, "#0969da", "#7aa2f7", "var(--tn-magenta)"),
         CssVariable("--md-marker", "Markup marker color", colors, color, "#6e7781", "#565f89", "var(--tn-comment)"),
         CssVariable("--md-error", "Error color", colors, color, "#cf222e", "#f7768e", "var(--tn-red1)"),
+        CssVariable("--md-note-range-background", "Note range background", colors, color, "#fff8c5", "#2b2f45", "var(--tn-bg-highlight)"),
         CssVariable("--md-code-keyword", "Code keyword color", code, color, "#cf222e", "#bb9af7", "var(--tn-magenta)"),
         CssVariable("--md-code-string", "Code string color", code, color, "#0a3069", "#9ece6a", "var(--tn-green)"),
         CssVariable("--md-code-comment", "Code comment color", code, color, "#6e7781", "#565f89", "var(--tn-comment)"),

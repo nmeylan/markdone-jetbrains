@@ -65,6 +65,7 @@
     --md-link: #0969da;
     --md-marker: #6e7781;
     --md-error: #cf222e;
+    --md-note-range-background: #fff8c5;
     /* Code highlighting (hljs-* classes). */
     --md-code-keyword: #cf222e;
     --md-code-string: #0a3069;
@@ -95,6 +96,7 @@
     --md-link: #7aa2f7;
     --md-marker: #565f89;
     --md-error: #f7768e;
+    --md-note-range-background: #2b2f45;
     --md-code-keyword: #bb9af7;
     --md-code-string: #9ece6a;
     --md-code-comment: #565f89;
@@ -206,6 +208,7 @@
     --md-link: var(--tn-magenta);
     --md-marker: var(--tn-comment);
     --md-error: var(--tn-red1);
+    --md-note-range-background: var(--tn-bg-highlight);
     --md-code-keyword: var(--tn-magenta);
     --md-code-string: var(--tn-green);
     --md-code-comment: var(--tn-comment);
@@ -374,6 +377,8 @@
   .md-codeblock::selection,
   .md-frontmatter ::selection,
   .md-frontmatter::selection,
+  .md-note-range ::selection,
+  .md-note-range::selection,
   .md-table-wrap ::selection {
     background-color: var(--md-selection-bg) !important;
   }
@@ -388,6 +393,9 @@
     border-left: 4px solid var(--md-border);
     padding-left: 12px;
     color: var(--md-muted);
+  }
+  .md-note-range {
+    background: var(--md-note-range-background);
   }
   .md-link {
     color: var(--md-link);

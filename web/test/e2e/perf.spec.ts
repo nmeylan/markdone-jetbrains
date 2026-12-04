@@ -360,6 +360,27 @@ test('note scan of huge.md at open (noteScanHugeMs)', async ({ page, guard }) =>
   mergeReport('perf.json', { noteScanHugeMs: round(noteStats.maxScanMs) });
 });
 
+// Measure only: between note scans, the range background maps its spans through each edit.
+test('typing latency among 500 prefixed notes (keystrokeProcessingNoteRangesMs)', async ({ page, guard }) => {
+  void guard;
+  test.setTimeout(120_000);
+  const lines: string[] = [];
+  for (let index = 0; index < 5000; index++) lines.push(index % 10 === 0 ? '> rl+20 note' : `line ${index}`);
+  const text = lines.join('\n');
+  await gotoHarness(page);
+  await openDoc(page, 't', text);
+  const pos = text.indexOf('\n', Math.floor(text.length / 2));
+  await page.evaluate((p) => {
+    window.__harness.scrollTo(p);
+    window.__harness.edit({ kind: 'cursor', from: p });
+  }, pos);
+  await frames(page, 2);
+  await page.evaluate(() => window.__harness.forceViewport());
+  const t = await keystrokes(page, 20);
+  console.log(`typing among note ranges ${JSON.stringify(t)}`);
+  mergeReport('perf.json', { keystrokeProcessingNoteRangesMs: t.processing.p95 });
+});
+
 /*
  * A document without safe boundaries (one 6 MB loose list) uses the normal parser. Not
  * budgeted (over budget by design); typing must stay correct (page text = host text).

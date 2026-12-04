@@ -4,8 +4,8 @@
  * Found by a full line scan (the syntax tree is partial on large documents), at state creation, when
  * a setting turns on, and 150 ms after the last edit; in between, the stored notes are mapped.
  */
-import { type ChangeDesc, type Extension, StateEffect, StateField, type Text, type Transaction } from '@codemirror/state';
-import { type EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view';
+import { type ChangeDesc, type Extension, RangeSetBuilder, StateEffect, StateField, type Text, type Transaction } from '@codemirror/state';
+import { Decoration, type DecorationSet, type EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view';
 
 export interface Note {
   /** Start of the note first line. */
@@ -301,4 +301,133 @@ class NoteScanner {
   }
 }
 
-export const notes: Extension = [notesField, ViewPlugin.fromClass(NoteScanner)];
+/** Covered lines of one or more overlapping note ranges: offsets of the first and last line starts. */
+interface LineSpan {
+  from: number;
+  to: number;
+}
+
+/** Index of the note that starts at `lineFrom`, or -1. */
+export function noteStartingAt(notes: readonly Note[], lineFrom: number): number {
+  let low = 0;
+  let high = notes.length - 1;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    const from = (notes[middle] as Note).from;
+    if (from === lineFrom) return middle;
+    if (from < lineFrom) low = middle + 1;
+    else high = middle - 1;
+  }
+  return -1;
+}
+
+function compareSpans(left: LineSpan, right: LineSpan): number {
+  return left.from - right.from;
+}
+
+/** Sorted, disjoint spans of the ranges of the notes with a prefix (a later `> l1` note covers from line 1). */
+export function mergeNoteSpans(notes: readonly Note[]): LineSpan[] {
+  const ranges: LineSpan[] = [];
+  for (const note of notes) {
+    if (note.rangeFrom !== NO_RANGE) ranges.push({ from: note.rangeFrom, to: note.rangeTo });
+  }
+  ranges.sort(compareSpans);
+  const merged: LineSpan[] = [];
+  let last: LineSpan | null = null;
+  for (const range of ranges) {
+    if (last !== null && range.from <= last.to) {
+      last.to = Math.max(last.to, range.to);
+    } else {
+      last = range;
+      merged.push(range);
+    }
+  }
+  return merged;
+}
+
+/** Spans may touch after a deletion; the line starts are deduplicated when read. */
+function mapSpans(spans: readonly LineSpan[], changes: ChangeDesc): LineSpan[] {
+  const mapped: LineSpan[] = [];
+  for (const span of spans) mapped.push({ from: changes.mapPos(span.from, -1), to: changes.mapPos(span.to, -1) });
+  return mapped;
+}
+
+/** Index of the first span that ends at or after `pos`. */
+function firstSpanEndingFrom(spans: readonly LineSpan[], pos: number): number {
+  let low = 0;
+  let high = spans.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if ((spans[middle] as LineSpan).to < pos) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+/** Starts of the visible lines covered by a span, sorted, each once. */
+export function noteRangeLineStarts(doc: Text, spans: readonly LineSpan[], visible: readonly { from: number; to: number }[]): number[] {
+  const starts: number[] = [];
+  let lastStart = -1;
+  for (const range of visible) {
+    const visibleStart = doc.lineAt(range.from).from;
+    for (let index = firstSpanEndingFrom(spans, visibleStart); index < spans.length; index++) {
+      const span = spans[index] as LineSpan;
+      if (span.from > range.to) break;
+      let line = doc.lineAt(Math.max(span.from, visibleStart));
+      while (line.from <= span.to && line.from <= range.to) {
+        if (line.from > lastStart) {
+          starts.push(line.from);
+          lastStart = line.from;
+        }
+        if (line.to >= doc.length) break;
+        line = doc.lineAt(line.to + 1);
+      }
+    }
+  }
+  return starts;
+}
+
+function replacesNotes(update: ViewUpdate): boolean {
+  for (const transaction of update.transactions) {
+    for (const effect of transaction.effects) {
+      if (effect.is(setNotes) || effect.is(noteSettingsChanged)) return true;
+    }
+  }
+  return false;
+}
+
+const noteRangeLine = Decoration.line({ class: 'md-note-range' });
+
+/** Spans are merged only when the notes are replaced; between scans they are mapped through the edits. */
+class NoteRangeBackground {
+  decorations: DecorationSet = Decoration.none;
+  private spans: LineSpan[];
+
+  constructor(view: EditorView) {
+    this.spans = mergeNoteSpans(view.state.field(notesField));
+    this.build(view);
+  }
+
+  update(update: ViewUpdate): void {
+    if (replacesNotes(update)) this.spans = mergeNoteSpans(update.state.field(notesField));
+    else if (update.docChanged) this.spans = mapSpans(this.spans, update.changes);
+    else if (!update.viewportChanged) return;
+    this.build(update.view);
+  }
+
+  private build(view: EditorView): void {
+    if (!noteRangesOn) {
+      this.decorations = Decoration.none;
+      return;
+    }
+    const builder = new RangeSetBuilder<Decoration>();
+    for (const start of noteRangeLineStarts(view.state.doc, this.spans, view.visibleRanges)) builder.add(start, start, noteRangeLine);
+    this.decorations = builder.finish();
+  }
+}
+
+export const notes: Extension = [
+  notesField,
+  ViewPlugin.fromClass(NoteScanner),
+  ViewPlugin.fromClass(NoteRangeBackground, { decorations: (plugin) => plugin.decorations }),
+];

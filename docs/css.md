@@ -85,6 +85,7 @@ Set them on `:root`. All colours are CSS colours, all fonts are `font-family` li
 | `--md-link` | `#0969da` | Link colour |
 | `--md-marker` | `#6e7781` | Colour of visible Markdown markers (`#`, `**`, `>`, …) |
 | `--md-error` | `#cf222e` | Mermaid error message |
+| `--md-note-range-background` | `#fff8c5` | Background of the lines covered by a note range (`> l12`, `> rl+3`) |
 | `--md-code-keyword` | `#cf222e` | Code highlighting: keywords, built-ins (`.hljs-keyword`, `.hljs-built_in`, `.hljs-selector-tag`) |
 | `--md-code-string` | `#0a3069` | Strings, regular expressions, template parts (`.hljs-string`, `.hljs-regexp`, `.hljs-template-*`) |
 | `--md-code-comment` | `#6e7781` | Comments, quotes (`.hljs-comment`, `.hljs-quote`) |
@@ -171,6 +172,7 @@ markers are visible (class `md-marker`); on other lines they are hidden or repla
 | `.md-link` | Inline | Link text, autolinks, bare URLs |
 | `.md-marker` | Inline | A visible Markdown marker (active line), front matter fences |
 | `.md-quote` | Line | Blockquote lines |
+| `.md-note-range` | Line | Lines covered by a note range; one class per line also where ranges overlap |
 | `.md-codeblock` | Line | Fenced and indented code lines, with `data-lang` = the fence language (`""` when none) |
 | `.md-hr` | Widget | Horizontal rule |
 | `.md-bullet` | Widget | Bullet of an unordered list item |

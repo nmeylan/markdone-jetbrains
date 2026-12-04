@@ -40,6 +40,7 @@ import { type InlineHtml, inlineHtmlOf } from './html-tags';
 import { pathExists, pathsChanged } from './paths';
 import { commitExists, commitsChanged } from './commits';
 import { isWrapInput } from './wrap-selection';
+import { notePrefixEnd, noteRangesEnabled, noteStartingAt, notesField, notesListEnabled } from './notes';
 import type { Command } from './protocol';
 import { type CellModel, type RowModel, type Segment, type TableButtonKind, type TableModel, cellAt, endsWithEscape, escapeCellPipes, tableActionFor, tableModel } from './table-model';
 
@@ -1165,8 +1166,7 @@ function buildInline(view: EditorView, code: CodeHighlighter, docChanged: boolea
             if (reveal.at(from)) {
               out.push(marks.marker.range(from, to));
             } else {
-              const end = state.doc.sliceString(to, to + 1) === ' ' ? to + 1 : to;
-              out.push(hide.range(from, end));
+              out.push(hide.range(from, quoteMarkEnd(state, from, to)));
             }
             return;
           }
@@ -1245,6 +1245,16 @@ function buildInline(view: EditorView, code: CodeHighlighter, docChanged: boolea
   stats.lastBuildNodes = nodes;
   stats.maxBuildNodes = Math.max(stats.maxBuildNodes, nodes);
   return Decoration.set(out, true);
+}
+
+/** End of the hidden `>`: after its space, and after the range prefix on the first line of a note. */
+function quoteMarkEnd(state: EditorState, from: number, to: number): number {
+  const end = state.doc.sliceString(to, to + 1) === ' ' ? to + 1 : to;
+  if (!notesListEnabled() && !noteRangesEnabled()) return end;
+  const line = state.doc.lineAt(from);
+  if (line.from !== from || noteStartingAt(state.field(notesField), from) < 0) return end;
+  const textStart = notePrefixEnd(line.text);
+  return textStart > 0 ? from + textStart : end;
 }
 
 /**
@@ -1347,6 +1357,7 @@ const inlinePlugin = ViewPlugin.fromClass(
         u.viewportChanged ||
         u.selectionSet ||
         syntaxTree(u.startState) !== syntaxTree(u.state) ||
+        u.startState.field(notesField) !== u.state.field(notesField) ||
         u.transactions.some((tr) => tr.effects.some((e) => e.is(refresh) || e.is(pathsChanged) || e.is(commitsChanged)))
       ) {
         this.decorations = buildInline(u.view, this.code, u.docChanged);

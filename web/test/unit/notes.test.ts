@@ -2,7 +2,7 @@
 import { EditorState, Text } from '@codemirror/state';
 import { describe, expect, it } from 'vitest';
 
-import { type Note, noteSettingsChanged, notesField, scanNotes, setNoteSettings, setNotes } from '../../src/notes';
+import { type Note, mergeNoteSpans, noteRangeLineStarts, noteSettingsChanged, notesField, scanNotes, setNoteSettings, setNotes } from '../../src/notes';
 
 // Relative prefixes: an absolute `l<n>` points to another line once a line is inserted above it.
 const EXAMPLE = ['# Title', 'intro', '> rl-1 check intro', '> more', 'text', '```', '> not a note', '```', '> rl-7 see intro'].join('\n');
@@ -97,5 +97,17 @@ describe('notes', () => {
     state = state.update({ effects: noteSettingsChanged.of(null) }).state;
     expect(state.field(notesField)).toEqual(scanNotes(state.doc));
     expect(state.field(notesField)).toHaveLength(2);
+  });
+
+  it('colours each visible line of overlapping ranges once, nothing for a note without prefix', () => {
+    const lines = ['# Plan', '', '> rl+2 check these lines', 'alpha', 'beta', 'gamma', '', '> l1 about the title', '> second line', '', '> plain'];
+    while (lines.length < 39) lines.push('text');
+    lines.push('> l2 far');
+    const doc = Text.of(lines);
+    const visible = [{ from: doc.line(3).from, to: doc.line(6).to }];
+    const starts = noteRangeLineStarts(doc, mergeNoteSpans(scanNotes(doc)), visible);
+    expect(starts).toEqual([doc.line(3).from, doc.line(4).from, doc.line(5).from, doc.line(6).from]);
+    const plain = { from: doc.line(11).from, to: doc.line(11).to };
+    expect(noteRangeLineStarts(doc, mergeNoteSpans(scanNotes(Text.of(lines.slice(0, 11)))), [plain])).toEqual([]);
   });
 });

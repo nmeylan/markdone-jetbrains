@@ -85,6 +85,43 @@ test('every §6.8 class on inactive lines; markers only on the active line', asy
   }
 });
 
+/** Sends the default settings with the two note settings given. */
+async function noteSettings(page: Page, notesList: boolean, noteRanges: boolean): Promise<void> {
+  await page.evaluate(
+    ([list, ranges]) =>
+      window.__harness.send({ type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: 'default', doubleClickEdit: false, formatPalette: true, tableCellPopup: true, notesList: list, noteRanges: ranges, vim: false, colorTheme: 'ide', vimrc: [] }),
+    [notesList, noteRanges] as const,
+  );
+  await frames(page, 3);
+}
+
+test('note ranges: covered lines get the background; the prefix hides with ">" on inactive lines', async ({ page, guard }) => {
+  void guard;
+  const text = ['# Plan', '', '> rl+2 check these lines', 'alpha', 'beta', 'gamma', '', '> l1 about the title', '> second line'].join('\n');
+  await openHarness(page, text);
+  await caret(page, 0);
+  await frames(page, 2);
+  const lines = page.locator('.cm-content > .cm-line');
+  for (let index = 0; index < 8; index++) {
+    await expect(lines.nth(index), `line ${index + 1}`).toHaveClass(/md-note-range/);
+    await expect(lines.nth(index)).toHaveCSS('background-color', 'rgb(255, 248, 197)');
+  }
+  await expect(lines.nth(8)).not.toHaveClass(/md-note-range/);
+  await expect(lines.nth(2)).toHaveText('check these lines');
+  await expect(lines.nth(7)).toHaveText('about the title');
+
+  await caret(page, text.indexOf('check'));
+  await frames(page, 2);
+  await expect(lines.nth(2)).toHaveText('> rl+2 check these lines');
+
+  await caret(page, 0);
+  await noteSettings(page, true, false);
+  await expect(page.locator('.md-note-range')).toHaveCount(0);
+  await expect(lines.nth(2)).toHaveText('check these lines');
+  await noteSettings(page, false, false);
+  await expect(lines.nth(2)).toHaveText('rl+2 check these lines');
+});
+
 test('images: relative -> /file/ request, data: as is, remote placeholder without request until remote images are on', async ({ page, guard }) => {
   const png = readFileSync(fileURLToPath(new URL('./assets/logo.png', import.meta.url)));
   const text = readCorpus('styles/images.md');
