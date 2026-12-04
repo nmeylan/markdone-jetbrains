@@ -20,7 +20,7 @@ import { formatPalette, formatPaletteToggled, setFormatPaletteEnabled } from './
 import { runEditorAction, selectionStack } from './intellij-actions';
 import { markdownLanguage } from './language';
 import { drawioFileChanged, hasTableSelection, livePreview, openCellAtEvent, posAtEvent, refresh, setDarkTheme, setRenderSettings, setTableCellPopupEnabled, tableAtEvent, withCurrentSettings } from './live-preview';
-import { type IdeMessage, PROTOCOL_VERSION, type PageMessage, hostFunction, validateIdeMessage } from './protocol';
+import { type HistoryActionId, type IdeMessage, PROTOCOL_VERSION, type PageMessage, hostFunction, validateIdeMessage } from './protocol';
 import { applyUserCss, editorTheme } from './theme';
 import { wrapSelectionInput } from './wrap-selection';
 
@@ -480,7 +480,16 @@ function applyEditorAction(msg: Extract<IdeMessage, { type: 'editorAction' }>): 
   if (msg.docId !== controller.activeDocId()) return;
   // The IDE takes the key: the page gets no keydown, so the edit counts as user input here.
   lastUserInput = performance.now();
+  if (msg.action === '$Undo' || msg.action === '$Redo') {
+    controller.command({ name: historyActionCommand(msg.action) });
+    return;
+  }
   runEditorAction(view, msg.action, msg.caretStops);
+}
+
+/** The page command for the IDE undo/redo action (2.15): the IDE flushes, then undoes or redoes the document. */
+function historyActionCommand(action: HistoryActionId): 'undo' | 'redo' {
+  return action === '$Redo' ? 'redo' : 'undo';
 }
 
 function receive(raw: unknown): void {

@@ -21,7 +21,7 @@ import ch.nmeylan.markdone.sync.PageMessage
 import java.awt.Component
 import javax.swing.JPanel
 
-/** Ctrl+Z / Ctrl+Shift+Z with the focus in the page run flush-then-undo. */
+/** Ctrl+Z / Ctrl+Shift+Z with the focus in the page run flush-then-undo, or go to the page from a page text field. */
 class PageUndoActionsTest : BasePlatformTestCase() {
     private val factory = FakePageFactory()
 
@@ -57,6 +57,7 @@ class PageUndoActionsTest : BasePlatformTestCase() {
         page.deliver(PageMessage.Ready(2))
         val docId = page.lastDocId()
         page.deliver(PageMessage.Opened(docId, 0))
+        page.deliver(PageMessage.EditorFocus(docId, true))
         page.sent.clear()
 
         val platformUndo = actions.getAction(IdeActions.ACTION_UNDO)
@@ -68,6 +69,15 @@ class PageUndoActionsTest : BasePlatformTestCase() {
         assertTrue(e.presentation.isEnabled)
         undo.actionPerformed(e)
         assertEquals("Flush first, undo after the reply", listOf("flush"), page.sent.map { it["type"].asString })
+
+        // Focus in a page text field: the page gets the undo and decides; the document is not flushed or undone here.
+        page.deliver(PageMessage.EditorFocus(docId, false))
+        page.sent.clear()
+        undo.actionPerformed(event(undo, page.component))
+        val message = page.sent.single()
+        assertEquals("editorAction", message["type"].asString)
+        assertEquals(docId, message["docId"].asString)
+        assertEquals("\$Undo", message["action"].asString)
 
         // Focus elsewhere (or the empty Edit panel): no promotion, disabled.
         for (other in listOf<Component>(JPanel(), web.component)) {

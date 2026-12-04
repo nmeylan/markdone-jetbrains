@@ -1,4 +1,4 @@
-# IDE ↔ page protocol (version 2.14)
+# IDE ↔ page protocol (version 2.15)
 
 Owner: orchestrator. Both sides implement this contract. A change needs a human checkpoint
 (PLAN.md §8.7 item 4). Fixtures in `protocol/fixtures/*.json` replay these messages on both
@@ -283,15 +283,17 @@ The page renders `![alt](src)` with:
 
 ## IntelliJ editor actions (protocol 2.12)
 
-- The IDE resolves the key with the user's keymap and sends `editorAction`. `action` is one of 24
+- The IDE resolves the key with the user's keymap and sends `editorAction`. `action` is one of 26
   IntelliJ action IDs (`EDITOR_ACTIONS` in `web/src/protocol.ts`, fixture
   `protocol/fixtures/messages/editor-action.json`): `EditorLineStart`, `EditorLineEnd`,
   `EditorLineStartWithSelection`, `EditorLineEndWithSelection`, `EditorPreviousWord`, `EditorNextWord`,
   `EditorPreviousWordWithSelection`, `EditorNextWordWithSelection`, `EditorTextStart`, `EditorTextEnd`,
   `EditorTextStartWithSelection`, `EditorTextEndWithSelection`, `EditorPageUp`, `EditorPageDown`,
   `EditorPageUpWithSelection`, `EditorPageDownWithSelection`, `EditorDeleteLine`, `EditorDuplicate`,
-  `MoveLineUp`, `MoveLineDown`, `EditorJoinLines`, `$SelectAll`, `EditorSelectWord`, `EditorUnSelectWord`.
-  An unknown ID refuses the message.
+  `MoveLineUp`, `MoveLineDown`, `EditorJoinLines`, `$SelectAll`, `EditorSelectWord`, `EditorUnSelectWord`,
+  `$Undo`, `$Redo`. An unknown ID refuses the message.
+- 2.15: `$Undo` / `$Redo` are sent while the browser has the focus and the editor content does not; the
+  page answers with `command undo` / `command redo`, or handles the undo in its own text field.
 - The page runs the action only when `docId` is the active document; another `docId` is ignored. Edits
   go back as normal `patch` messages.
 - Edit actions (`EditorDeleteLine`, `EditorDuplicate`, `MoveLineUp`, `MoveLineDown`, `EditorJoinLines`)

@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 
 import { expect, gotoHarness, test } from './fixtures';
-import { frames } from './helpers';
+import { frames, sent } from './helpers';
 
 /* L2 IntelliJ editor actions (protocol 2.12): `editorAction` runs the mapped command on the active document. */
 
@@ -87,4 +87,20 @@ test('word moves stop where the caret stops of the IDE say', async ({ page, guar
   expect(await run(page, 'EditorNextWordWithSelection', { forward: { word: 'end', line: 'start' } })).toEqual([[7, 8]]);
   await page.evaluate(() => window.__harness.edit({ kind: 'cursor', from: 5 }));
   expect(await run(page, 'EditorPreviousWord', { backward: { word: 'start', line: 'none' } })).toEqual([[4, 4]]);
+});
+
+test('the IDE undo with the focus in the inline cell field goes back to the IDE as the undo command', async ({ page, guard }) => {
+  void guard;
+  await gotoHarness(page);
+  await page.evaluate(() => window.__harness.load('d1', 'Intro\n\n| A | B |\n|---|---|\n| 1 | 2 |\n'));
+  await page.evaluate((m) => window.__harness.send(m), { ...SETTINGS, tableCellPopup: false });
+  await page.evaluate(() => (window.__harness.options.autoUndo = false));
+  await frames(page, 3);
+  await page.evaluate(() => window.__harness.edit({ kind: 'cursor', from: 0 }));
+  await page.locator('.md-table td', { hasText: '2' }).click();
+  const field = page.locator('.md-table-cell-editor');
+  await expect(field).toBeFocused();
+  await run(page, '$Undo');
+  expect((await sent(page, 'command')).map((c) => c['name'])).toEqual(['undo']);
+  await expect(field).toBeFocused();
 });

@@ -25,7 +25,8 @@
     {"type": "editorAction", "docId": "0123456789abcdef0123456789abcdef", "action": "EditorJoinLines", "caretStops": {"backward": {"word": "start", "line": "both"}, "forward": {"word": "end", "line": "both"}}},
     {"type": "editorAction", "docId": "0123456789abcdef0123456789abcdef", "action": "$SelectAll", "caretStops": {"backward": {"word": "start", "line": "both"}, "forward": {"word": "end", "line": "both"}}},
     {"type": "editorAction", "docId": "0123456789abcdef0123456789abcdef", "action": "EditorSelectWord", "caretStops": {"backward": {"word": "start", "line": "both"}, "forward": {"word": "end", "line": "both"}}},
-    {"type": "editorAction", "docId": "0123456789abcdef0123456789abcdef", "action": "EditorUnSelectWord", "caretStops": {"backward": {"word": "start", "line": "both"}, "forward": {"word": "end", "line": "both"}}}
+    {"type": "editorAction", "docId": "0123456789abcdef0123456789abcdef", "action": "EditorUnSelectWord", "caretStops": {"backward": {"word": "start", "line": "both"}, "forward": {"word": "end", "line": "both"}}},
+    {"type": "editorAction", "docId": "0123456789abcdef0123456789abcdef", "action": "$Undo", "caretStops": {"backward": {"word": "start", "line": "both"}, "forward": {"word": "end", "line": "both"}}}
   ],
   "invalid": [
     {"type": "editorAction", "docId": "0123456789abcdef0123456789abcdef", "action": "EditorCut", "caretStops": {"backward": {"word": "start", "line": "both"}, "forward": {"word": "end", "line": "both"}}},

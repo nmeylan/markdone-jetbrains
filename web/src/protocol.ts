@@ -1,4 +1,4 @@
-// IDE <-> page messages, protocol version 2.14 (protocol/PROTOCOL.md).
+// IDE <-> page messages, protocol version 2.15 (protocol/PROTOCOL.md).
 import { MAX_PATTERN_LENGTH } from './drawio-ref';
 import { MAX_PATHS, MAX_PATH_LENGTH } from './paths';
 
@@ -32,7 +32,7 @@ export type IdeMessage =
   | { type: 'css'; global: string; project: string | null }
   | { type: 'settings'; remoteImages: boolean; math: boolean; mermaid: boolean; highlight: boolean; softBreaks: boolean; drawio: boolean; drawioPattern: string; html: boolean; style: MdStyle; doubleClickEdit: boolean; formatPalette: boolean; tableCellPopup: boolean; vim: boolean; vimrc: VimMapping[]; colorTheme: MdColorTheme }
   | { type: 'fileChanged'; docId: string; path: string }
-  | { type: 'editorAction'; docId: string; action: EditorActionId; caretStops: CaretStops };
+  | { type: 'editorAction'; docId: string; action: EditorActionId | HistoryActionId; caretStops: CaretStops };
 
 /** IntelliJ caret stop of the "Caret movement" option: at a word or line start, end, both, or none. */
 export type CaretStop = 'none' | 'start' | 'end' | 'both';
@@ -72,6 +72,8 @@ export type EditorActionId =
   | '$SelectAll'
   | 'EditorSelectWord'
   | 'EditorUnSelectWord';
+/** IDE undo/redo while a page text field has the focus (`editorAction` 2.15); the page answers with a command. */
+export type HistoryActionId = '$Undo' | '$Redo';
 const EDITOR_ACTIONS: readonly string[] = [
   'EditorLineStart',
   'EditorLineEnd',
@@ -97,7 +99,9 @@ const EDITOR_ACTIONS: readonly string[] = [
   '$SelectAll',
   'EditorSelectWord',
   'EditorUnSelectWord',
-] satisfies EditorActionId[];
+  '$Undo',
+  '$Redo',
+] satisfies (EditorActionId | HistoryActionId)[];
 
 /** A key mapping for the page's Vim (from the user's .ideavimrc). */
 export interface VimMapping {

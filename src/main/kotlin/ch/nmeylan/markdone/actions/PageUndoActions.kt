@@ -14,6 +14,8 @@ import ch.nmeylan.markdone.editor.WebEditor
  * shortcuts of `$Undo`/`$Redo` (plugin.xml); [PageUndoPromoter] puts them first, so the IDE runs the
  * flush-then-undo path of the page and not `$Undo` directly. The IDE consumes the key, so the page
  * does not get it and does not send its own `command undo`: one undo per key press.
+ * While a page text field has the focus (not the editor content), the page gets `editorAction`
+ * `$Undo`/`$Redo` (protocol 2.15) and decides: it answers with `command undo`/`redo` or undoes its field.
  */
 abstract class PageUndoRedoAction(private val redo: Boolean) : AnAction(), DumbAware {
     override fun getActionUpdateThread() = ActionUpdateThread.EDT
@@ -23,7 +25,8 @@ abstract class PageUndoRedoAction(private val redo: Boolean) : AnAction(), DumbA
     }
 
     override fun actionPerformed(e: AnActionEvent) {
-        target(e.dataContext)?.undoRedo(redo)
+        val target = target(e.dataContext) ?: return
+        if (target.isPageEditorFocused) target.undoRedo(redo) else target.editorAction(if (redo) "\$Redo" else "\$Undo")
     }
 
     companion object {
