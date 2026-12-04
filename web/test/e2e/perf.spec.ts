@@ -158,7 +158,7 @@ test('typing latency: table cell editor (200 x 6 table in medium.md)', async ({ 
   const table = `| ${Array.from({ length: 6 }, (_, c) => `Head ${c}`).join(' | ')} |\n${'|---'.repeat(6)}|\n${Array.from({ length: 200 }, (_, r) => benchmarkRow(r)).join('')}\n`;
   const text = medium.slice(0, middle) + table + medium.slice(middle);
   await gotoHarness(page);
-  await page.evaluate(() => window.__harness.send({ type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: 'default', doubleClickEdit: false, formatPalette: true, tableCellPopup: false, vim: false, colorTheme: 'ide', vimrc: [] }));
+  await page.evaluate(() => window.__harness.send({ type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: 'default', doubleClickEdit: false, formatPalette: true, tableCellPopup: false, notesList: true, noteRanges: true, vim: false, colorTheme: 'ide', vimrc: [] }));
   await openDoc(page, 't', text);
   await page.evaluate((p) => window.__harness.scrollTo(p), middle + Math.floor(table.length / 2));
   await frames(page, 2);

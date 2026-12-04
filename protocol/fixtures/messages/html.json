@@ -15,12 +15,14 @@
     "doubleClickEdit": false,
     "formatPalette": true,
     "tableCellPopup": true,
+    "notesList": true,
+    "noteRanges": true,
     "vim": false,
     "vimrc": []
   },
   "invalid": [
-    { "type": "settings", "remoteImages": false, "math": true, "mermaid": true, "highlight": true, "softBreaks": true, "drawio": true, "drawioPattern": "drawio:{path}#{page}", "style": "default", "colorTheme": "ide", "doubleClickEdit": false, "formatPalette": true, "tableCellPopup": true, "vim": false, "vimrc": [] },
-    { "type": "settings", "remoteImages": false, "math": true, "mermaid": true, "highlight": true, "softBreaks": true, "drawio": true, "drawioPattern": "drawio:{path}#{page}", "html": "yes", "style": "default", "colorTheme": "ide", "doubleClickEdit": false, "formatPalette": true, "tableCellPopup": true, "vim": false, "vimrc": [] },
-    { "type": "settings", "remoteImages": false, "math": true, "mermaid": true, "highlight": true, "softBreaks": true, "drawio": true, "drawioPattern": "drawio:{path}#{page}", "html": null, "style": "default", "colorTheme": "ide", "doubleClickEdit": false, "formatPalette": true, "tableCellPopup": true, "vim": false, "vimrc": [] }
+    { "type": "settings", "remoteImages": false, "math": true, "mermaid": true, "highlight": true, "softBreaks": true, "drawio": true, "drawioPattern": "drawio:{path}#{page}", "style": "default", "colorTheme": "ide", "doubleClickEdit": false, "formatPalette": true, "tableCellPopup": true, "notesList": true, "noteRanges": true, "vim": false, "vimrc": [] },
+    { "type": "settings", "remoteImages": false, "math": true, "mermaid": true, "highlight": true, "softBreaks": true, "drawio": true, "drawioPattern": "drawio:{path}#{page}", "html": "yes", "style": "default", "colorTheme": "ide", "doubleClickEdit": false, "formatPalette": true, "tableCellPopup": true, "notesList": true, "noteRanges": true, "vim": false, "vimrc": [] },
+    { "type": "settings", "remoteImages": false, "math": true, "mermaid": true, "highlight": true, "softBreaks": true, "drawio": true, "drawioPattern": "drawio:{path}#{page}", "html": null, "style": "default", "colorTheme": "ide", "doubleClickEdit": false, "formatPalette": true, "tableCellPopup": true, "notesList": true, "noteRanges": true, "vim": false, "vimrc": [] }
   ]
 }

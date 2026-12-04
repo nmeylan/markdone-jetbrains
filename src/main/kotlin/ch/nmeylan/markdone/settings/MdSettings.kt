@@ -49,6 +49,8 @@ class MdSettings : SimplePersistentStateComponent<MdSettings.SettingsState>(Sett
         var doubleClickEdit by property(false)
         var formatPalette by property(true)
         var tableCellPopup by property(true)
+        var notesList by property(true)
+        var noteRanges by property(true)
         var vim by property(false)
         var openInEditMode by property(false)
         var intellijKeymap by property(true)
@@ -192,6 +194,22 @@ class MdSettings : SimplePersistentStateComponent<MdSettings.SettingsState>(Sett
         set(value) {
             if (value == tableCellPopup) return
             state.tableCellPopup = value
+            changed()
+        }
+
+    var notesList: Boolean
+        get() = state.notesList
+        set(value) {
+            if (value == notesList) return
+            state.notesList = value
+            changed()
+        }
+
+    var noteRanges: Boolean
+        get() = state.noteRanges
+        set(value) {
+            if (value == noteRanges) return
+            state.noteRanges = value
             changed()
         }
 

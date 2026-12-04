@@ -190,7 +190,7 @@ test('blocks: with double-click edit, a click keeps the block rendered; a double
   void guard;
   await openHarness(page, readCorpus('styles/html-blocks.md'));
   await page.evaluate(() =>
-    window.__harness.send({ type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: 'default', doubleClickEdit: true, formatPalette: true, tableCellPopup: true, vim: false, colorTheme: 'ide', vimrc: [] }),
+    window.__harness.send({ type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: 'default', doubleClickEdit: true, formatPalette: true, tableCellPopup: true, notesList: true, noteRanges: true, vim: false, colorTheme: 'ide', vimrc: [] }),
   );
   await frames(page, 3);
   const block = rendered(page, 'bold in html');
@@ -254,7 +254,7 @@ test('setting: html off shows all HTML as source, no data-href; #anchor links st
   await openHarness(page, text);
   const html = (on: boolean) =>
     page.evaluate(
-      (h) => window.__harness.send({ type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: h, style: 'default', doubleClickEdit: false, formatPalette: true, tableCellPopup: true, vim: false, colorTheme: 'ide', vimrc: [] }),
+      (h) => window.__harness.send({ type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: h, style: 'default', doubleClickEdit: false, formatPalette: true, tableCellPopup: true, notesList: true, noteRanges: true, vim: false, colorTheme: 'ide', vimrc: [] }),
       on,
     );
   const caret = text.indexOf('Start');

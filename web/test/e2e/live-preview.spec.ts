@@ -16,7 +16,7 @@ const caret = (page: Page, pos: number) => page.evaluate((p) => window.__harness
 
 /** Sends the default settings with the table cell popup off: a click on a cell opens the inline cell editor. */
 async function inlineCellEditor(page: Page): Promise<void> {
-  await page.evaluate(() => window.__harness.send({ type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: 'default', doubleClickEdit: false, formatPalette: true, tableCellPopup: false, vim: false, colorTheme: 'ide', vimrc: [] }));
+  await page.evaluate(() => window.__harness.send({ type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: 'default', doubleClickEdit: false, formatPalette: true, tableCellPopup: false, notesList: true, noteRanges: true, vim: false, colorTheme: 'ide', vimrc: [] }));
   await frames(page, 3);
 }
 
@@ -111,7 +111,7 @@ test('images: relative -> /file/ request, data: as is, remote placeholder withou
     return route.fulfill({ status: 200, headers: { 'Content-Type': 'image/png' }, body: png });
   });
   guard.expectedViolations.push('img-src https://img.example/remote.png');
-  await page.evaluate(() => window.__harness.send({ type: 'settings', remoteImages: true, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: 'default', doubleClickEdit: false, formatPalette: true, tableCellPopup: true, vim: false, colorTheme: 'ide', vimrc: [] }));
+  await page.evaluate(() => window.__harness.send({ type: 'settings', remoteImages: true, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: 'default', doubleClickEdit: false, formatPalette: true, tableCellPopup: true, notesList: true, noteRanges: true, vim: false, colorTheme: 'ide', vimrc: [] }));
   await expect(page.locator('img.md-img[alt="remote"]')).toHaveAttribute('src', 'https://img.example/remote.png');
   await expect(page.locator('.md-img-placeholder')).toHaveText(['file:///etc/passwd', 'javascript:alert(1)']);
   await expect
@@ -119,7 +119,7 @@ test('images: relative -> /file/ request, data: as is, remote placeholder withou
     .toContain('img-src https://img.example/remote.png');
   expect(remote).toBe(0);
   // Off again: placeholder.
-  await page.evaluate(() => window.__harness.send({ type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: 'default', doubleClickEdit: false, formatPalette: true, tableCellPopup: true, vim: false, colorTheme: 'ide', vimrc: [] }));
+  await page.evaluate(() => window.__harness.send({ type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: 'default', doubleClickEdit: false, formatPalette: true, tableCellPopup: true, notesList: true, noteRanges: true, vim: false, colorTheme: 'ide', vimrc: [] }));
   await expect(page.locator('.md-img-placeholder').first()).toHaveText('https://img.example/remote.png');
   expect(await page.evaluate(() => window.markdone?.__debug.docChanges('d1'))).toBe(0);
 });

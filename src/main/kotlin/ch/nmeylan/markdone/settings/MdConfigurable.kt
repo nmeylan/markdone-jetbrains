@@ -132,6 +132,14 @@ class MdConfigurable(private val project: Project) : BoundConfigurable(DISPLAY_N
                         .comment("A table cell opens in a larger editor with an OK button. Off: the cell is edited in place.")
                 }
                 row {
+                    checkBox("Show notes list").bindSelected(settings::notesList)
+                        .comment("A panel at the top right lists the quotes (lines that start with \">\"). A click goes to the note.")
+                }
+                row {
+                    checkBox("Highlight note ranges").bindSelected(settings::noteRanges)
+                        .comment("A note that starts with l12, rl-3 or rl+3 colours the lines it refers to.")
+                }
+                row {
                     checkBox("Use the IntelliJ keymap").bindSelected(settings::intellijKeymap)
                         .comment("Caret moves, selection, duplicate, delete, join and move line use your IDE shortcuts. Not with Vim key bindings.")
                 }

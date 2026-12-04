@@ -1,4 +1,4 @@
-# IDE ↔ page protocol (version 2.15)
+# IDE ↔ page protocol (version 2.16)
 
 Owner: orchestrator. Both sides implement this contract. A change needs a human checkpoint
 (PLAN.md §8.7 item 4). Fixtures in `protocol/fixtures/*.json` replay these messages on both
@@ -176,6 +176,8 @@ Through `command`:
                     doubleClickEdit: boolean,                             // 2.5: editable only after a double-click (default false)
                     formatPalette: boolean,                               // 2.13: toolbar above a selection formats it (default true)
                     tableCellPopup: boolean,                              // 2.14: table cell edited in a popup (default true)
+                    notesList: boolean,                                   // 2.16: floating list of notes (default true)
+                    noteRanges: boolean,                                  // 2.16: background over the lines of a note range (default true)
                     vim: boolean,                                         // 2.5: Vim key bindings (default false)
                     vimrc: { mode: "all"|"normal"|"insert"|"visual"|"operator", remap: boolean, lhs: string, rhs: string }[],  // 2.5: key mappings (max 500)
                     colorTheme: "ide" | "tokyo-night" | "tokyo-storm" | "tokyo-moon" | "tokyo-light" } // 2.5: color theme (default "ide")
@@ -272,6 +274,7 @@ The page renders `![alt](src)` with:
   `fontSizePx * zoom`. The page never changes the CEF zoom level.
 - `zoomIn`/`zoomOut`/`zoomReset` are requests; Kotlin changes the setting and sends `theme` to
   every page.
+- 2.16: `notesList` and `noteRanges` turn on the notes list and the note range backgrounds (default true).
 
 ## Table sort and column move (protocol 2.11)
 
