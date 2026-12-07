@@ -56,6 +56,9 @@ sealed interface PageMessage {
 
     /** Protocol 2.12: the editor content of the page got ([focused]) or lost the focus. */
     data class EditorFocus(override val docId: String, val focused: Boolean) : ForDoc
+
+    /** Protocol 2.17: a Vim yank of the page; the IDE puts [text] on the system clipboard. */
+    data class CopyText(override val docId: String, val text: String) : ForDoc
 }
 
 data class TextPatch(val start: Int, val end: Int, val text: String)
@@ -74,6 +77,8 @@ object PageMessages {
     const val PROTOCOL_VERSION = 2
     const val MAX_PATCH_BYTES = 8 * 1024 * 1024
     const val MAX_OTHER_BYTES = 4 * 1024
+    /** Largest `copyText` message; the other commands keep [MAX_OTHER_BYTES]. */
+    const val MAX_COPY_TEXT_BYTES = 1024 * 1024
 
     // CSS px; far outside any screen.
     private const val MAX_COORDINATE = 1_000_000.0
@@ -114,14 +119,13 @@ object PageMessages {
     /** Returns the message that [json] holds, if it is a valid message for [channel]. */
     fun parse(channel: String, json: String): PageMessage? {
         val types = TYPES[channel] ?: return null
-        val limit = if (channel == "patch") MAX_PATCH_BYTES else MAX_OTHER_BYTES
-        // A UTF-8 byte count is never smaller than the char count, so check that first.
-        if (json.length > limit || utf8Length(json) > limit) return null
+        if (exceeds(json, channelLimit(channel))) return null
         val obj = try {
             parseStrict(json) as? JsonObject
         } catch (_: Exception) {
             null
         } ?: return null
+        if (channel == "command" && string(obj, "name") != "copyText" && exceeds(json, MAX_OTHER_BYTES)) return null
         val type = string(obj, "type")?.takeIf { it in types } ?: return null
         if (type == "ready") {
             if (!hasKeys(obj, "type", "protocol")) return null
@@ -151,6 +155,15 @@ object PageMessages {
             else -> null
         }
     }
+
+    private fun channelLimit(channel: String): Int = when (channel) {
+        "patch" -> MAX_PATCH_BYTES
+        "command" -> MAX_COPY_TEXT_BYTES
+        else -> MAX_OTHER_BYTES
+    }
+
+    /** A UTF-8 byte count is never smaller than the char count, so that is checked first. */
+    private fun exceeds(json: String, limit: Int): Boolean = json.length > limit || utf8Length(json) > limit
 
     private fun parsePatch(obj: JsonObject, docId: String): PageMessage? {
         if (!hasKeys(obj, "type", "docId", "seq", "baseStamp", "patches")) return null
@@ -235,6 +248,10 @@ object PageMessages {
             "editorFocus" -> {
                 if (!hasKeys(obj, "type", "docId", "name", "focused")) return null
                 boolean(obj, "focused")?.let { PageMessage.EditorFocus(docId, it) }
+            }
+            "copyText" -> {
+                if (!hasKeys(obj, "type", "docId", "name", "text")) return null
+                string(obj, "text")?.let { PageMessage.CopyText(docId, it) }
             }
             else -> null
         }

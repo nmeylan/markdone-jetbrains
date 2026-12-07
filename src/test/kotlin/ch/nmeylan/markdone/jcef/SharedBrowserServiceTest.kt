@@ -1,6 +1,7 @@
 package ch.nmeylan.markdone.jcef
 
 import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.util.Disposer
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
@@ -10,6 +11,7 @@ import ch.nmeylan.markdone.sync.FakeScheduler
 import ch.nmeylan.markdone.sync.LinkKind
 import ch.nmeylan.markdone.sync.PageMessage
 import com.intellij.openapi.util.io.FileUtil
+import java.awt.datatransfer.DataFlavor
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -304,6 +306,12 @@ class SharedBrowserServiceTest : BasePlatformTestCase() {
         page.deliver(PageMessage.EditorFocus(id, true))
         page.ready()
         assertFalse("The page loaded again", service.isEditorFocused(a))
+    }
+
+    fun testCopyTextPutsTheTextOnTheIdeClipboard() {
+        val (page, id) = openedPage(editor("a.md"))
+        page.deliver(PageMessage.CopyText(id, "yanked line\n"))
+        assertEquals("yanked line\n", CopyPasteManager.getInstance().getContents<String>(DataFlavor.stringFlavor))
     }
 
     /** Tasks that [SharedBrowserService.runOnEdt] posts, run when the test wants (end of the EDT event). */

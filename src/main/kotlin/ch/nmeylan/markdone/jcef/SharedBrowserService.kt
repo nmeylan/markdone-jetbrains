@@ -29,6 +29,7 @@ import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileDocumentManagerListener
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
+import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.project.VetoableProjectManagerListener
@@ -57,6 +58,7 @@ import ch.nmeylan.markdone.sync.DocumentSync
 import ch.nmeylan.markdone.sync.LinkKind
 import ch.nmeylan.markdone.sync.PageMessage
 import ch.nmeylan.markdone.sync.WebView
+import java.awt.datatransfer.StringSelection
 import java.io.IOException
 import java.net.URI
 import java.nio.file.InvalidPathException
@@ -504,6 +506,7 @@ class SharedBrowserService : Disposable {
             is PageMessage.GotoSource -> editorOf(session, doc)?.owner?.gotoSource(message.pos)
             is PageMessage.Viewport -> session.viewports[doc.docId] = WebEditor.Place(message.top, message.anchor, message.head)
             is PageMessage.EditorFocus -> session.editorFocused = message.focused
+            is PageMessage.CopyText -> CopyPasteManager.getInstance().setContents(StringSelection(message.text))
         }
     }
 

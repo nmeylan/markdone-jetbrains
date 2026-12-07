@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import type { Page } from '@playwright/test';
 
-import { expect, openHarness, readCorpus, test } from './fixtures';
+import { expect, idle, openHarness, readCorpus, test } from './fixtures';
 import { frames, sent } from './helpers';
 
 /*
@@ -721,6 +721,37 @@ test('table in a list item or a quote: the items and quote lines after the table
   await expect(page.locator('.md-bullet')).toHaveCount(3);
   await expect(page.locator('.md-strong')).toHaveText(['Before', 'Table', 'After', 'Quote', 'Quote after']);
   await expect(page.locator('.cm-line.md-quote', { hasText: 'Quote after' })).toHaveCount(1);
+});
+
+test('wheel scroll over headings, code, lists and tables: each step moves the content up by the step', async ({ page, guard }) => {
+  void guard;
+  await page.setViewportSize({ width: 1000, height: 800 });
+  const sentence = 'A [link](https://example.com) with `code` and **bold** text that wraps over the editor width. ';
+  const sections: string[] = [];
+  for (let section = 0; section < 30; section++) {
+    const rows: string[] = [];
+    for (let row = 0; row < 8; row++) rows.push(`| ${section}.${row} | ${sentence.repeat(3)} |`);
+    sections.push(`## Section ${section}\n\n${sentence.repeat(4)}\n\n- one ${sentence}\n- two\n\n\`\`\`java\nclass A${section} {\n  int value = ${section};\n}\n\`\`\`\n\n| Key | Text |\n|---|---|\n${rows.join('\n')}\n`);
+  }
+  await openHarness(page, sections.join('\n'));
+  await idle(page);
+  const scroller = page.locator('.cm-scroller');
+  const box = await scroller.boundingBox();
+  if (!box) throw new Error('no scroller');
+  await page.mouse.move(box.x + box.width / 2, box.y + 50);
+  const wrongSteps: string[] = [];
+  for (let step = 0; step < 300; step++) {
+    // The element in the middle of the editor is still drawn after one step.
+    const middle = await page.evaluateHandle(([x, y]) => document.elementFromPoint(x, y)?.closest('.cm-line, .md-table-wrap') ?? null, [box.x + box.width / 2, box.y + box.height / 2] as const);
+    const before = await middle.evaluate((element) => element?.getBoundingClientRect().top ?? 0);
+    await page.mouse.wheel(0, 100);
+    await frames(page, 3);
+    const after = await middle.evaluate((element) => element?.getBoundingClientRect().top ?? 0);
+    const atEnd = await scroller.evaluate((element) => element.scrollTop >= element.scrollHeight - element.clientHeight - 1);
+    if (atEnd) break;
+    if (Math.abs(before - after - 100) > 5) wrongSteps.push(`step ${step}: content moved ${before - after}px`);
+  }
+  expect(wrongSteps).toEqual([]);
 });
 
 test('right-click in a table: contextMenu carries table {from, to, row, column} (widget and source)', async ({ page, guard }) => {

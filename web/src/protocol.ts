@@ -1,4 +1,4 @@
-// IDE <-> page messages, protocol version 2.16 (protocol/PROTOCOL.md).
+// IDE <-> page messages, protocol version 2.17 (protocol/PROTOCOL.md).
 import { MAX_PATTERN_LENGTH } from './drawio-ref';
 import { MAX_PATHS, MAX_PATH_LENGTH } from './paths';
 
@@ -136,7 +136,8 @@ export type PageMessage =
   | { type: 'command'; docId: string; name: 'gotoSource'; pos: number }
   | { type: 'command'; docId: string; name: 'pathsExist'; paths: string[] }
   | { type: 'command'; docId: string; name: 'commitsExist'; hashes: string[] }
-  | { type: 'command'; docId: string; name: 'editorFocus'; focused: boolean };
+  | { type: 'command'; docId: string; name: 'editorFocus'; focused: boolean }
+  | { type: 'command'; docId: string; name: 'copyText'; text: string };
 
 export type TableAction =
   | 'insertRowAbove'

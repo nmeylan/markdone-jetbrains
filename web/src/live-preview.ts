@@ -973,13 +973,24 @@ const INLINE_MARKS: Record<string, string[]> = {
   FootnoteMark: ['FootnoteReference'],
 };
 
-/** Adds a line decoration to every line of [from, to] that is inside [vFrom, vTo]. */
-function eachLine(state: EditorState, from: number, to: number, vFrom: number, vTo: number, deco: Decoration, out: Range<Decoration>[]): void {
+/*
+ * CodeMirror estimates the lines out of view from one line height, measured on the first short visible
+ * line that holds plain text only. When that height changes, it drops every measured height and the
+ * scroll position jumps. This mark keeps the lines of another font size out of that measure.
+ */
+const notMeasured = Decoration.mark({});
+
+/**
+ * Adds a line decoration to every line of [from, to] that is inside [vFrom, vTo]. `sized`: the
+ * decoration changes the line height, the line text also gets `notMeasured`.
+ */
+function eachLine(state: EditorState, from: number, to: number, vFrom: number, vTo: number, deco: Decoration, out: Range<Decoration>[], sized = false): void {
   let pos = Math.max(from, vFrom);
   const end = Math.min(to, vTo);
   while (pos <= end) {
     const line = state.doc.lineAt(pos);
     out.push(deco.range(line.from));
+    if (sized && line.to > line.from) out.push(notMeasured.range(line.from, line.to));
     pos = line.to + 1;
   }
 }
@@ -1053,13 +1064,13 @@ function buildInline(view: EditorView, code: CodeHighlighter, docChanged: boolea
         const level = headingLevel(name);
         if (level > 0) {
           const deco = lines.heading[level - 1];
-          if (deco) eachLine(state, from, to, vFrom, vTo, deco, out);
+          if (deco) eachLine(state, from, to, vFrom, vTo, deco, out, true);
           return;
         }
         switch (name) {
           case 'Table':
             // Rendered by the table field; when the caret is inside, the source is shown.
-            eachLine(state, from, to, vFrom, vTo, lines.tableSrc, out);
+            eachLine(state, from, to, vFrom, vTo, lines.tableSrc, out, true);
             return false;
           case 'HeaderMark': {
             const heading = ref.node.parent;
@@ -1173,7 +1184,7 @@ function buildInline(view: EditorView, code: CodeHighlighter, docChanged: boolea
           case 'FencedCode':
           case 'CodeBlock': {
             const lang = name === 'FencedCode' ? fenceInfo(state, ref.node) : '';
-            eachLine(state, from, to, vFrom, vTo, codeLine(lang), out);
+            eachLine(state, from, to, vFrom, vTo, codeLine(lang), out, true);
             const hl = lang && features.highlight ? hljsName(lang) : null;
             if (hl) {
               // Highlight marks for the visible part of the block; in a quote or a list item, of the text without the markers.
@@ -1215,7 +1226,7 @@ function buildInline(view: EditorView, code: CodeHighlighter, docChanged: boolea
             else out.push(hr.range(from, to));
             return false;
           case 'FrontMatter':
-            eachLine(state, from, to, vFrom, vTo, lines.frontmatter, out);
+            eachLine(state, from, to, vFrom, vTo, lines.frontmatter, out, true);
             return;
           case 'FrontMatterMark':
             out.push(marks.marker.range(from, to));

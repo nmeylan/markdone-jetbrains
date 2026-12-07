@@ -8,8 +8,8 @@
  * on, Vim keeps working while waiting (move, visual mode, copy); Insert mode or a change command starts the edit.
  */
 import { syntaxTree } from '@codemirror/language';
-import { Compartment, EditorState, type Extension, Facet, Prec, type StateEffect } from '@codemirror/state';
-import { Decoration, EditorView, type ViewUpdate } from '@codemirror/view';
+import { Compartment, EditorState, type Extension, Facet, Prec, StateEffect, StateField } from '@codemirror/state';
+import { Decoration, type DecorationSet, EditorView, type ViewUpdate } from '@codemirror/view';
 
 import { remote } from './controller';
 import type { Command, VimMapping } from './protocol';
@@ -51,6 +51,36 @@ const vimSelection: Extension = [
   EditorView.theme({ '.md-vim-selection': { backgroundColor: 'var(--md-selection-bg)' } }),
 ];
 
+/** The yanked text gets a background that fades out, as with IdeaVim's `highlightedyank`. */
+const YANK_FLASH_MS = 300;
+const flashYankEffect = StateEffect.define<readonly { from: number; to: number }[]>();
+const yankFlashMark = Decoration.mark({ class: 'md-yank-flash' });
+
+function yankFlashMarks(ranges: readonly { from: number; to: number }[]): DecorationSet {
+  const marks = [];
+  for (const range of ranges) {
+    if (range.from < range.to) marks.push(yankFlashMark.range(range.from, range.to));
+  }
+  return Decoration.set(marks, true);
+}
+
+const yankFlash: Extension = [
+  StateField.define<DecorationSet>({
+    create: () => Decoration.none,
+    update(marks, tr) {
+      for (const effect of tr.effects) {
+        if (effect.is(flashYankEffect)) return yankFlashMarks(effect.value);
+      }
+      return marks.map(tr.changes);
+    },
+    provide: (field) => EditorView.decorations.from(field),
+  }),
+  EditorView.theme({
+    '@keyframes md-yank-fade': { from: { backgroundColor: 'var(--md-selection-bg)' }, to: { backgroundColor: 'transparent' } },
+    '.md-yank-flash': { animation: `md-yank-fade ${YANK_FLASH_MS}ms ease-out forwards` },
+  }),
+];
+
 /** Rendered widgets: a double-click on a formula or a diagram keeps the caret that their first click set. */
 const WIDGETS = '.md-table-wrap, .md-math, .md-mermaid';
 /** Elements that act on a single click: a double-click on them does not start an edit. */
@@ -72,6 +102,7 @@ export class EditMode {
   private readonly waitingPlain: Extension;
   private readonly waitingVim: Extension;
   private readonly hooked = new WeakSet<object>();
+  private yankFlashTimer = 0;
   /** Add to the extensions of every document state. */
   readonly extension: Extension;
 
@@ -140,12 +171,17 @@ export class EditMode {
         // The page has one undo stack, the IDE's: `u` and Ctrl-r go there.
         m.CodeMirror.commands.undo = () => this.command({ name: 'undo' });
         m.CodeMirror.commands.redo = () => this.command({ name: 'redo' });
-        // A yank also goes to the system clipboard (as `clipboard=unnamed`). The `+` register already does it.
+        /*
+         * A yank also goes to the system clipboard (as `clipboard=unnamed`), written by the IDE: the page's own
+         * clipboard can stay in XWayland when the IDE runs on Wayland. The `+` register already does it.
+         */
         const registers = m.Vim.getRegisterController();
         const pushText = registers.pushText.bind(registers);
         registers.pushText = (name, operator, text, linewise, blockwise) => {
           pushText(name, operator, text, linewise, blockwise);
-          if (operator === 'yank' && name !== '_' && name !== '+') void navigator.clipboard.writeText(registers.unnamedRegister.toString()).catch(() => {});
+          if (operator !== 'yank') return;
+          this.flashYank();
+          if (name !== '_' && name !== '+') this.command({ name: 'copyText', text: registers.unnamedRegister.toString() });
         };
         if (this.vimOn) this.sync();
         this.applyMappings();
@@ -166,8 +202,24 @@ export class EditMode {
     return [
       this.gate.reconfigure(this.doubleClick && !this.armed ? (this.vimOn && this.vimModule ? this.waitingVim : this.waitingPlain) : []),
       // Above the default keymap, or the arrow keys move the caret without Vim (and end a visual selection).
-      this.vimSlot.reconfigure(this.vimOn && this.vimModule ? Prec.high([this.vimModule.vim(), vimSelection]) : []),
+      this.vimSlot.reconfigure(this.vimOn && this.vimModule ? Prec.high([this.vimModule.vim(), vimSelection, yankFlash]) : []),
     ];
+  }
+
+  /* The yank operator runs with the yanked ranges selected. */
+  private flashYank(): void {
+    const view = this.getView();
+    const cm = this.vimModule?.getCM(view);
+    if (!cm) return;
+    const ranges = [];
+    for (const selection of cm.listSelections()) {
+      const anchor = cm.indexFromPos(selection.anchor);
+      const head = cm.indexFromPos(selection.head);
+      ranges.push({ from: Math.min(anchor, head), to: Math.max(anchor, head) });
+    }
+    view.dispatch({ effects: flashYankEffect.of(ranges) });
+    window.clearTimeout(this.yankFlashTimer);
+    this.yankFlashTimer = window.setTimeout(() => view.dispatch({ effects: flashYankEffect.of([]) }), YANK_FLASH_MS);
   }
 
   /* Vim mappings are global in the module: clear the old ones, then add the current ones. */

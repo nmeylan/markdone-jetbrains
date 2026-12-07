@@ -270,6 +270,19 @@ class PageMessagesTest {
     }
 
     @Test
+    fun copyTextMayExceedTheOtherCommandLimit() {
+        fun ct(body: String) = PageMessages.parse("command", """{"type":"command","docId":"$id","name":"copyText"$body}""")
+        val pad = "x".repeat(PageMessages.MAX_OTHER_BYTES)
+        assertEquals(PageMessage.CopyText(id, pad), ct(""","text":"$pad""""))
+        assertNull(ct(""))
+        assertNull(ct(""","text":1"""))
+        assertNull(ct(""","text":"a","extra":1"""))
+        assertNull(ct(""","text":"${"x".repeat(PageMessages.MAX_COPY_TEXT_BYTES)}""""))
+        // The other commands keep the 4 KB limit.
+        assertNull(PageMessages.parse("command", """{"type":"command","docId":"$id","name":"gotoSource","pos":1}""" + " ".repeat(PageMessages.MAX_OTHER_BYTES)))
+    }
+
+    @Test
     fun unknownTypeOrWrongChannel() {
         assertNull(PageMessages.parse("command", """{"type":"eval","docId":"$id","name":"toggleMode"}"""))
         assertNull(PageMessages.parse("link", """{"type":"command","docId":"$id","name":"toggleMode"}"""))

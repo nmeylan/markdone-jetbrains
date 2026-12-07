@@ -8,6 +8,7 @@
 - Edit mode: word moves (Ctrl+Left/Right) use the IntelliJ default caret stops (stop at the end of a
   word going right, at the start going left); the IDE "Caret movement" option no longer applies to
   the page.
+- Vim: a yank also copies the text to the system clipboard, as with IdeaVim's `clipboard=unnamed`.
 
 ## 1.0.6
 

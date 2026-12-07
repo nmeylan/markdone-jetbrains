@@ -1,4 +1,4 @@
-# IDE ↔ page protocol (version 2.16)
+# IDE ↔ page protocol (version 2.17)
 
 Owner: orchestrator. Both sides implement this contract. A change needs a human checkpoint
 (PLAN.md §8.7 item 4). Fixtures in `protocol/fixtures/*.json` replay these messages on both
@@ -88,7 +88,7 @@ it sends anything. The harness defines a mock with the same shape.
 
 ## Page → IDE messages
 
-JSON objects with a `type` field. Max size: 8 MB for `patch`, 4 KB for the others. Kotlin rejects
+JSON objects with a `type` field. Max size: 8 MB for `patch`, 1 MB for `command copyText`, 4 KB for the others. Kotlin rejects
 (ignores and logs) anything that does not match exactly (strict JSON, no unknown keys).
 
 Through `ready` (lifecycle):
@@ -142,6 +142,7 @@ Through `command`:
 { type: "command", docId: string, name: "pathsExist", paths: string[] }                  // 2.6: ≤ 16 paths, each 1..200 chars; see "File paths in code"
 { type: "command", docId: string, name: "commitsExist", hashes: string[] }               // 2.10: ≤ 16 hashes, each 7..40 hex chars; see "Commit hashes in code"
 { type: "command", docId: string, name: "editorFocus", focused: boolean }               // 2.12: editor content got/lost the focus
+{ type: "command", docId: string, name: "copyText", text: string }                       // 2.17: Vim yank; the IDE puts text on the system clipboard
 ```
 
 ## IDE → page messages (`window.markdone.receive`)
@@ -274,6 +275,8 @@ The page renders `![alt](src)` with:
 - `zoomIn`/`zoomOut`/`zoomReset` are requests; Kotlin changes the setting and sends `theme` to
   every page.
 - 2.16: `notesList` and `noteRanges` turn on the notes list and the note range backgrounds (default true).
+- 2.17: with `vim` on, a yank sends `command copyText`; the IDE writes the system clipboard. The page's own
+  clipboard is not used: JCEF writes the X11 clipboard, which does not reach an IDE that runs on Wayland.
 
 ## Table sort and column move (protocol 2.11)
 
