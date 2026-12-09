@@ -1,4 +1,4 @@
-# IDE ↔ page protocol (version 2.17)
+# IDE ↔ page protocol (version 2.18)
 
 Owner: orchestrator. Both sides implement this contract. A change needs a human checkpoint
 (PLAN.md §8.7 item 4). Fixtures in `protocol/fixtures/*.json` replay these messages on both
@@ -180,7 +180,8 @@ Through `command`:
                     noteRanges: boolean,                                  // 2.16: background over the lines of a note range (default true)
                     vim: boolean,                                         // 2.5: Vim key bindings (default false)
                     vimrc: { mode: "all"|"normal"|"insert"|"visual"|"operator", remap: boolean, lhs: string, rhs: string }[],  // 2.5: key mappings (max 500)
-                    colorTheme: "ide" | "tokyo-night" | "tokyo-storm" | "tokyo-moon" | "tokyo-light" } // 2.5: color theme (default "ide")
+                    colorTheme: "ide" | "tokyo-night" | "tokyo-storm" | "tokyo-moon" | "tokyo-light", // 2.5: color theme (default "ide")
+                    lineNumbers: "off" | "absolute" | "relative" }       // 2.18: line numbers in the gutter (default "off")
 ```
 
 `change` rules:
@@ -277,6 +278,9 @@ The page renders `![alt](src)` with:
 - 2.16: `notesList` and `noteRanges` turn on the notes list and the note range backgrounds (default true).
 - 2.17: with `vim` on, a yank sends `command copyText`; the IDE writes the system clipboard. The page's own
   clipboard is not used: JCEF writes the X11 clipboard, which does not reach an IDE that runs on Wayland.
+- 2.18: `lineNumbers` shows doc line numbers in a gutter: `off` (default), `absolute`, or `relative`
+  (distance to the caret line; the caret line shows its own number). An unknown value makes the whole
+  message invalid.
 
 ## Table sort and column move (protocol 2.11)
 

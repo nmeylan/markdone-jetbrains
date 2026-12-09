@@ -1,4 +1,4 @@
-// IDE <-> page messages, protocol version 2.17 (protocol/PROTOCOL.md).
+// IDE <-> page messages, protocol version 2.18 (protocol/PROTOCOL.md).
 import { MAX_PATTERN_LENGTH } from './drawio-ref';
 import { MAX_PATHS, MAX_PATH_LENGTH } from './paths';
 
@@ -30,7 +30,7 @@ export type IdeMessage =
   | { type: 'commits'; docId: string; exist: string[]; missing: string[] }
   | { type: 'theme'; dark: boolean; fontFamily: string; fontSizePx: number; zoom: number }
   | { type: 'css'; global: string; project: string | null }
-  | { type: 'settings'; remoteImages: boolean; math: boolean; mermaid: boolean; highlight: boolean; softBreaks: boolean; drawio: boolean; drawioPattern: string; html: boolean; style: MdStyle; doubleClickEdit: boolean; formatPalette: boolean; tableCellPopup: boolean; notesList: boolean; noteRanges: boolean; vim: boolean; vimrc: VimMapping[]; colorTheme: MdColorTheme }
+  | { type: 'settings'; remoteImages: boolean; math: boolean; mermaid: boolean; highlight: boolean; softBreaks: boolean; drawio: boolean; drawioPattern: string; html: boolean; style: MdStyle; doubleClickEdit: boolean; formatPalette: boolean; tableCellPopup: boolean; notesList: boolean; noteRanges: boolean; vim: boolean; vimrc: VimMapping[]; colorTheme: MdColorTheme; lineNumbers: MdLineNumbers }
   | { type: 'fileChanged'; docId: string; path: string }
   | { type: 'editorAction'; docId: string; action: EditorActionId | HistoryActionId };
 
@@ -109,6 +109,10 @@ const STYLES: readonly string[] = ['default', 'compact', 'serif'] satisfies MdSt
 export type MdColorTheme = 'ide' | 'tokyo-night' | 'tokyo-storm' | 'tokyo-moon' | 'tokyo-light';
 const COLOR_THEMES: readonly string[] = ['ide', 'tokyo-night', 'tokyo-storm', 'tokyo-moon', 'tokyo-light'] satisfies MdColorTheme[];
 
+/** Line numbers in the gutter: none, doc line numbers, or distance to the caret line. */
+export type MdLineNumbers = 'off' | 'absolute' | 'relative';
+const LINE_NUMBERS: readonly string[] = ['off', 'absolute', 'relative'] satisfies MdLineNumbers[];
+
 export type DocMessage = Extract<IdeMessage, { docId: string }>;
 
 export type PageMessage =
@@ -175,7 +179,7 @@ export function hostFunction(msg: PageMessage): 'ready' | 'patch' | 'link' | 'co
   }
 }
 
-type FieldKind = 'number' | 'offset' | 'offset?' | 'string' | 'boolean' | 'string|null' | 'changes' | 'selection?' | 'style' | 'mappings' | 'colorTheme' | 'strings' | 'pattern' | 'filePath' | 'editorAction';
+type FieldKind = 'number' | 'offset' | 'offset?' | 'string' | 'boolean' | 'string|null' | 'changes' | 'selection?' | 'style' | 'mappings' | 'colorTheme' | 'lineNumbers' | 'strings' | 'pattern' | 'filePath' | 'editorAction';
 
 const FIELDS: Record<IdeMessage['type'], Record<string, FieldKind>> = {
   open: { docId: 'string', writable: 'boolean' },
@@ -193,7 +197,7 @@ const FIELDS: Record<IdeMessage['type'], Record<string, FieldKind>> = {
   editorAction: { docId: 'string', action: 'editorAction' },
   theme: { dark: 'boolean', fontFamily: 'string', fontSizePx: 'number', zoom: 'number' },
   css: { global: 'string', project: 'string|null' },
-  settings: { remoteImages: 'boolean', math: 'boolean', mermaid: 'boolean', highlight: 'boolean', softBreaks: 'boolean', drawio: 'boolean', drawioPattern: 'pattern', html: 'boolean', style: 'style', doubleClickEdit: 'boolean', formatPalette: 'boolean', tableCellPopup: 'boolean', notesList: 'boolean', noteRanges: 'boolean', vim: 'boolean', vimrc: 'mappings', colorTheme: 'colorTheme' },
+  settings: { remoteImages: 'boolean', math: 'boolean', mermaid: 'boolean', highlight: 'boolean', softBreaks: 'boolean', drawio: 'boolean', drawioPattern: 'pattern', html: 'boolean', style: 'style', doubleClickEdit: 'boolean', formatPalette: 'boolean', tableCellPopup: 'boolean', notesList: 'boolean', noteRanges: 'boolean', vim: 'boolean', vimrc: 'mappings', colorTheme: 'colorTheme', lineNumbers: 'lineNumbers' },
 };
 
 /** Longest path of a `fileChanged` (the longest draw.io reference of the page is 1000 characters). */
@@ -259,6 +263,8 @@ function fieldOk(value: unknown, kind: FieldKind): boolean {
       return typeof value === 'string' && value.length >= 1 && value.length <= MAX_FILE_PATH;
     case 'colorTheme':
       return typeof value === 'string' && COLOR_THEMES.includes(value);
+    case 'lineNumbers':
+      return typeof value === 'string' && LINE_NUMBERS.includes(value);
     case 'editorAction':
       return typeof value === 'string' && EDITOR_ACTIONS.includes(value);
     case 'selection?':

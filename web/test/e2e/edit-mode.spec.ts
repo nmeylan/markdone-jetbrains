@@ -3,7 +3,7 @@ import { focusReports, frames, sent } from './helpers';
 
 /* L2 edit start (protocol 2.5): `doubleClickEdit` and `vim`. */
 
-const SETTINGS = { type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: 'default', doubleClickEdit: false, formatPalette: true, tableCellPopup: true, notesList: true, noteRanges: true, vim: false, colorTheme: 'ide', vimrc: [] } as const;
+const SETTINGS = { type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: 'default', doubleClickEdit: false, formatPalette: true, tableCellPopup: true, notesList: true, noteRanges: true, vim: false, colorTheme: 'ide', lineNumbers: 'off', vimrc: [] } as const;
 
 async function settings(page: import('@playwright/test').Page, s: { doubleClickEdit?: boolean; formatPalette?: boolean; tableCellPopup?: boolean; vim?: boolean; html?: boolean; vimrc?: { mode: string; remap: boolean; lhs: string; rhs: string }[] }) {
   await page.evaluate((m) => window.__harness.send(m), { ...SETTINGS, ...s });

@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.9
+- Edit mode: new setting "Line numbers" (Off, Absolute, Relative to the caret line).
+
 ## 1.0.7
 
 - Edit mode: the table cell popup opens as wide as the cell and can be resized with the handle at its

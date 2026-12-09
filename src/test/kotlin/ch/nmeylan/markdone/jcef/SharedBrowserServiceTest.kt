@@ -6,6 +6,7 @@ import com.intellij.openapi.util.Disposer
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import ch.nmeylan.markdone.editor.WebEditor
+import ch.nmeylan.markdone.settings.MdLineNumbers
 import ch.nmeylan.markdone.settings.MdSettings
 import ch.nmeylan.markdone.sync.FakeScheduler
 import ch.nmeylan.markdone.sync.LinkKind
@@ -488,7 +489,7 @@ class SharedBrowserServiceTest : BasePlatformTestCase() {
         page.ready()
         val settings = page.sent.single { it["type"].asString == "settings" }
         assertTrue(settings["remoteImages"].asBoolean)
-        assertEquals(setOf("type", "remoteImages", "math", "mermaid", "highlight", "softBreaks", "drawio", "drawioPattern", "html", "style", "doubleClickEdit", "formatPalette", "tableCellPopup", "notesList", "noteRanges", "vim", "vimrc", "colorTheme"), settings.keySet())
+        assertEquals(setOf("type", "remoteImages", "math", "mermaid", "highlight", "softBreaks", "drawio", "drawioPattern", "html", "style", "doubleClickEdit", "formatPalette", "tableCellPopup", "notesList", "noteRanges", "vim", "vimrc", "colorTheme", "lineNumbers"), settings.keySet())
         assertEquals(listOf("theme", "open", "settings", "css"), page.sentTypes())
     }
 
@@ -539,7 +540,7 @@ class SharedBrowserServiceTest : BasePlatformTestCase() {
         val (page, _) = openedPageWithReadyMessages(editor("a.md"))
         val first = page.sent.single { it["type"].asString == "settings" }
         assertEquals(
-            com.google.gson.JsonParser.parseString("""{"type":"settings","remoteImages":false,"math":true,"mermaid":true,"highlight":true,"softBreaks":true,"drawio":true,"drawioPattern":"drawio:{path}#{page}","html":true,"style":"default","doubleClickEdit":false,"formatPalette":true,"tableCellPopup":true,"notesList":true,"noteRanges":true,"vim":false,"vimrc":[],"colorTheme":"ide"}"""),
+            com.google.gson.JsonParser.parseString("""{"type":"settings","remoteImages":false,"math":true,"mermaid":true,"highlight":true,"softBreaks":true,"drawio":true,"drawioPattern":"drawio:{path}#{page}","html":true,"style":"default","doubleClickEdit":false,"formatPalette":true,"tableCellPopup":true,"notesList":true,"noteRanges":true,"vim":false,"vimrc":[],"colorTheme":"ide","lineNumbers":"off"}"""),
             first,
         )
         page.sent.clear()
@@ -549,7 +550,7 @@ class SharedBrowserServiceTest : BasePlatformTestCase() {
         val sent = page.sent.filter { it["type"].asString == "settings" }
         assertEquals(2, sent.size)
         assertEquals(
-            com.google.gson.JsonParser.parseString("""{"type":"settings","remoteImages":false,"math":false,"mermaid":true,"highlight":true,"softBreaks":true,"drawio":true,"drawioPattern":"drawio:{path}#{page}","html":true,"style":"compact","doubleClickEdit":false,"formatPalette":true,"tableCellPopup":true,"notesList":true,"noteRanges":true,"vim":false,"vimrc":[],"colorTheme":"ide"}"""),
+            com.google.gson.JsonParser.parseString("""{"type":"settings","remoteImages":false,"math":false,"mermaid":true,"highlight":true,"softBreaks":true,"drawio":true,"drawioPattern":"drawio:{path}#{page}","html":true,"style":"compact","doubleClickEdit":false,"formatPalette":true,"tableCellPopup":true,"notesList":true,"noteRanges":true,"vim":false,"vimrc":[],"colorTheme":"ide","lineNumbers":"off"}"""),
             sent.last(),
         )
         assertTrue("No theme: the zoom did not change", page.sent.none { it["type"].asString == "theme" })
@@ -582,6 +583,13 @@ class SharedBrowserServiceTest : BasePlatformTestCase() {
         val settings = page.sent.single { it["type"].asString == "settings" }
         assertFalse(settings["noteRanges"].asBoolean)
         assertTrue(settings["notesList"].asBoolean)
+    }
+
+    /** Protocol 2.18: `settings.lineNumbers` follows the setting. */
+    fun testSettingsMessageHasTheLineNumbersField() {
+        MdSettings.getInstance().lineNumbers = MdLineNumbers.RELATIVE
+        val (page, _) = openedPageWithReadyMessages(editor("a.md"))
+        assertEquals("relative", page.sent.single { it["type"].asString == "settings" }["lineNumbers"].asString)
     }
 
     /** Zoom commands: the setting changes in steps of 0.1 within 0.5..3.0 and every page gets `theme`. */

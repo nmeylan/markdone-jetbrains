@@ -11,7 +11,7 @@ const NOTES_DOC = ['# Plan', '', '> rl+2 check these lines', 'alpha', 'beta', 'g
 async function notesList(page: Page, on: boolean): Promise<void> {
   await page.evaluate(
     (list) =>
-      window.__harness.send({ type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: 'default', doubleClickEdit: false, formatPalette: true, tableCellPopup: true, notesList: list, noteRanges: true, vim: false, colorTheme: 'ide', vimrc: [] }),
+      window.__harness.send({ type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: 'default', doubleClickEdit: false, formatPalette: true, tableCellPopup: true, notesList: list, noteRanges: true, vim: false, colorTheme: 'ide', lineNumbers: 'off', vimrc: [] }),
     on,
   );
   await frames(page, 3);

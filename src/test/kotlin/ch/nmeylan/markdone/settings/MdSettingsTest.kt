@@ -46,6 +46,7 @@ class MdSettingsTest : FileEditorManagerTestCase() {
         assertTrue(settings.isAboveLargeFileLimit(21 * mib))
         assertEquals(MdStyle.DEFAULT, settings.style)
         assertEquals(MdColorTheme.IDE, settings.colorTheme)
+        assertEquals(MdLineNumbers.OFF, settings.lineNumbers)
         assertTrue(settings.math && settings.mermaid && settings.highlight && settings.softBreaks && settings.intellijKeymap && settings.formatPalette && settings.tableCellPopup && settings.notesList && settings.noteRanges)
         assertFalse(settings.doubleClickEdit || settings.vim || settings.openInEditMode || settings.pathsFromProjectRoot)
         assertEquals(1.0, settings.zoom)
@@ -58,6 +59,7 @@ class MdSettingsTest : FileEditorManagerTestCase() {
         settings.largeFileLimitMb = 3
         settings.style = MdStyle.SERIF
         settings.colorTheme = MdColorTheme.TOKYO_MOON
+        settings.lineNumbers = MdLineNumbers.RELATIVE
         settings.math = false
         settings.mermaid = false
         settings.highlight = false
@@ -80,6 +82,7 @@ class MdSettingsTest : FileEditorManagerTestCase() {
         assertEquals(3, copy.largeFileLimitMb)
         assertEquals(MdStyle.SERIF, copy.style)
         assertEquals(MdColorTheme.TOKYO_MOON, copy.colorTheme)
+        assertEquals(MdLineNumbers.RELATIVE, copy.lineNumbers)
         assertFalse(copy.math || copy.mermaid || copy.highlight || copy.softBreaks || copy.intellijKeymap || copy.formatPalette || copy.tableCellPopup || copy.notesList || copy.noteRanges)
         assertTrue(copy.doubleClickEdit && copy.vim && copy.openInEditMode && copy.pathsFromProjectRoot)
         assertEquals(1.1, copy.zoom)

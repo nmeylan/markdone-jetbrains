@@ -80,6 +80,10 @@ class MdConfigurable(private val project: Project) : BoundConfigurable(DISPLAY_N
                         .bindItem({ settings.colorTheme }, { settings.colorTheme = it ?: MdColorTheme.IDE })
                         .comment("Tokyo Night themes: https://github.com/tcmmichaelb139/obsidian-tokyonight")
                 }
+                row("Line numbers:") {
+                    comboBox(MdLineNumbers.entries, textListCellRenderer { it?.label.orEmpty() })
+                        .bindItem({ settings.lineNumbers }, { settings.lineNumbers = it ?: MdLineNumbers.OFF })
+                }
                 row("Zoom (%):") {
                     // Integer percent: a double spinner gives values like 1.1000000000000003 (never equal to the setting).
                     spinner(MdSettings.MIN_ZOOM_PERCENT..MdSettings.MAX_ZOOM_PERCENT, MdSettings.ZOOM_STEP_PERCENT)

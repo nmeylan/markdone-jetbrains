@@ -27,9 +27,10 @@ interface Settings {
   noteRanges: boolean;
   vim: boolean;
   colorTheme: 'ide' | 'tokyo-night' | 'tokyo-storm' | 'tokyo-moon' | 'tokyo-light';
+  lineNumbers: 'off' | 'absolute' | 'relative';
   vimrc: { mode: string; remap: boolean; lhs: string; rhs: string }[];
 }
-const DEFAULTS: Settings = { remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: 'default', doubleClickEdit: false, formatPalette: true, tableCellPopup: true, notesList: true, noteRanges: true, vim: false, colorTheme: 'ide', vimrc: [] };
+const DEFAULTS: Settings = { remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: 'default', doubleClickEdit: false, formatPalette: true, tableCellPopup: true, notesList: true, noteRanges: true, vim: false, colorTheme: 'ide', lineNumbers: 'off', vimrc: [] };
 
 /** Sends a full 2.3 `settings` message; the page applies it in the next frame (after a scroll snapshot). */
 async function settings(page: Page, s: Partial<Settings>): Promise<void> {

@@ -210,7 +210,7 @@ async function shotPage(page: Page, file: string): Promise<void> {
   await openHarness(page, readCorpus(file));
   await page.evaluate(() => window.__harness.send({ type: 'theme', dark: false, fontFamily: 'sans-serif', fontSizePx: 14, zoom: 1 }));
   // The notes list is off: the baselines show the document only.
-  await page.evaluate(() => window.__harness.send({ type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: 'default', doubleClickEdit: false, formatPalette: true, tableCellPopup: true, notesList: false, noteRanges: true, vim: false, colorTheme: 'ide', vimrc: [] }));
+  await page.evaluate(() => window.__harness.send({ type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: 'default', doubleClickEdit: false, formatPalette: true, tableCellPopup: true, notesList: false, noteRanges: true, vim: false, colorTheme: 'ide', lineNumbers: 'off', vimrc: [] }));
   await page.evaluate(() => window.__harness.edit({ kind: 'cursor', from: 0 }));
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.mouse.move(0, 0);
@@ -249,7 +249,7 @@ for (const [file, name] of [
         await page.evaluate(
           ([s, d]) => {
             window.__harness.send({ type: 'theme', dark: d, fontFamily: 'sans-serif', fontSizePx: 14, zoom: 1 });
-            window.__harness.send({ type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: s, doubleClickEdit: false, formatPalette: true, tableCellPopup: true, notesList: false, noteRanges: true, vim: false, colorTheme: 'ide', vimrc: [] });
+            window.__harness.send({ type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: s, doubleClickEdit: false, formatPalette: true, tableCellPopup: true, notesList: false, noteRanges: true, vim: false, colorTheme: 'ide', lineNumbers: 'off', vimrc: [] });
           },
           [style, dark] as const,
         );

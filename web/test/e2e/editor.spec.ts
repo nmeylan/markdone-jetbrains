@@ -93,7 +93,7 @@ test('widgets: table until the caret enters, check box toggles, hr, data: image,
   const img = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
   const text = `---\ntitle: T\n---\n\nIntro[^1].\n\n| A | B |\n|---|--:|\n| 1 | 2 |\n\n- [ ] task\n\n***\n\n![dot](${img})\n\n\`\`\`kotlin\nval x = 1\n\`\`\`\n\n[^1]: Note.\n`;
   await openHarness(page, text);
-  await page.evaluate(() => window.__harness.send({ type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: 'default', doubleClickEdit: false, formatPalette: true, tableCellPopup: false, notesList: true, noteRanges: true, vim: false, colorTheme: 'ide', vimrc: [] }));
+  await page.evaluate(() => window.__harness.send({ type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: 'default', doubleClickEdit: false, formatPalette: true, tableCellPopup: false, notesList: true, noteRanges: true, vim: false, colorTheme: 'ide', lineNumbers: 'off', vimrc: [] }));
   await page.evaluate(() => window.__harness.edit({ kind: 'cursor', from: 'abc'.length }));
   await expect(page.locator('.md-frontmatter')).toHaveCount(3);
   await expect(page.locator('.md-footnote')).toHaveCount(2);

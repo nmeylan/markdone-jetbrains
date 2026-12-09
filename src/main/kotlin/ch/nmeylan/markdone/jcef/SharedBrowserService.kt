@@ -560,6 +560,7 @@ class SharedBrowserService : Disposable {
             addProperty("html", settings.html)
             addProperty("style", settings.style.id)
             addProperty("colorTheme", settings.colorTheme.id)
+            addProperty("lineNumbers", settings.lineNumbers.id)
             addProperty("doubleClickEdit", settings.doubleClickEdit)
             addProperty("formatPalette", settings.formatPalette)
             addProperty("tableCellPopup", settings.tableCellPopup)

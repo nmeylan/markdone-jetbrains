@@ -28,6 +28,13 @@ enum class MdColorTheme(val id: String, val label: String) {
     TOKYO_LIGHT("tokyo-light", "Tokyo Night Light"),
 }
 
+/** Line numbers in the gutter (protocol 2.18 `settings.lineNumbers`). */
+enum class MdLineNumbers(val id: String, val label: String) {
+    OFF("off", "Off"),
+    ABSOLUTE("absolute", "Absolute"),
+    RELATIVE("relative", "Relative to the caret line"),
+}
+
 /** Application settings; the page is [MdConfigurable]. Use on the EDT. */
 @Service(Service.Level.APP)
 @State(name = "MarkdoneSettings", storages = [Storage("markdone.xml")])
@@ -39,6 +46,7 @@ class MdSettings : SimplePersistentStateComponent<MdSettings.SettingsState>(Sett
         var largeFileLimitMb by property(MAX_LARGE_FILE_MB)
         var style by enum(MdStyle.DEFAULT)
         var colorTheme by enum(MdColorTheme.IDE)
+        var lineNumbers by enum(MdLineNumbers.OFF)
         var math by property(true)
         var mermaid by property(true)
         var highlight by property(true)
@@ -108,6 +116,14 @@ class MdSettings : SimplePersistentStateComponent<MdSettings.SettingsState>(Sett
         set(value) {
             if (value == colorTheme) return
             state.colorTheme = value
+            changed()
+        }
+
+    var lineNumbers: MdLineNumbers
+        get() = state.lineNumbers
+        set(value) {
+            if (value == lineNumbers) return
+            state.lineNumbers = value
             changed()
         }
 
