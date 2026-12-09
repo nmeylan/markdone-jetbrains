@@ -252,14 +252,14 @@ const harness = {
   stats: () => ({ ...stats, tableWindow: view.state.field(tableField, false)?.win ?? null, tableWidgets: view.state.field(tableField, false)?.decos.size ?? 0 }),
   resetStats,
   forceViewport: () => forceParsing(view, view.viewport.to, 5000),
-  /** Perf only: performance.now() after each view update with a doc change. */
-  recordViewUpdates(): void {
+  /** Perf only: performance.now() after each view update with a doc change (or a selection change with `selection`). */
+  recordViewUpdates(selection = false): void {
     const times: number[] = [];
     (window as unknown as { __viewUpdates: number[] }).__viewUpdates = times;
     const update = view.update.bind(view);
     view.update = (trs) => {
       update(trs);
-      if (trs.some((t) => t.docChanged)) times.push(performance.now());
+      if (trs.some((t) => t.docChanged || (selection && t.selection !== undefined))) times.push(performance.now());
     };
   },
   viewportNodes,

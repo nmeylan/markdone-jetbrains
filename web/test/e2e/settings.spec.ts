@@ -543,3 +543,57 @@ test('settings: softBreaks off joins single line feeds; hard breaks stay; the pa
   expect(await lineTexts()).toEqual(['one', 'two', '', 'hard  ', 'break', '', 'q1', 'q2', '', 'end', '']);
   expect(await page.evaluate(() => window.markdone?.__debug.docChanges('d1'))).toBe(0);
 });
+
+/** Texts of the line number gutter elements, spacer excluded. */
+const gutterTexts = (page: Page) =>
+  page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>('.cm-lineNumbers .cm-gutterElement'), (e) => (e.style.visibility === 'hidden' ? null : e.textContent)).filter((t) => t !== null));
+
+const numberedLines = (count: number) => Array.from({ length: count }, (_, i) => `line ${i + 1}`).join('\n') + '\n';
+
+test('lineNumbers: relative numbers follow the caret line; off removes the gutter', async ({ page, guard }) => {
+  void guard;
+  const text = numberedLines(30);
+  await gotoHarness(page);
+  await settings(page, { lineNumbers: 'relative' });
+  await page.evaluate((t) => window.__harness.load('d1', t), text);
+  await caret(page, text.indexOf('line 5'));
+  await frames(page, 2);
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowDown');
+  await frames(page, 2);
+  const texts = await gutterTexts(page);
+  expect(texts.slice(0, 12)).toEqual(['8', '7', '6', '5', '4', '3', '2', '1', '9', '1', '2', '3']);
+  await expect(page.locator('.cm-activeLineGutter')).toHaveCount(1);
+  await expect(page.locator('.cm-activeLineGutter')).toHaveText('9');
+  await settings(page, { lineNumbers: 'off' });
+  await expect(page.locator('.cm-gutters')).toHaveCount(0);
+});
+
+test('lineNumbers: absolute numbers; a table shows its first doc line and has the caret colour when the caret is in it', async ({ page, guard }) => {
+  void guard;
+  const table = '| A | B |\n|---|---|\n| a1 | b1 |\n| a2 | b2 |\n| a3 | b3 |\n| a4 | b4 |\n| a5 | b5 |\n';
+  const text = numberedLines(10) + '\n' + table + '\nafter\n';
+  await gotoHarness(page);
+  await settings(page, { lineNumbers: 'absolute' });
+  await page.evaluate((t) => window.__harness.load('d1', t), text);
+  await caret(page, 0);
+  await frames(page, 2);
+  const texts = await gutterTexts(page);
+  expect(texts.slice(10, 13)).toEqual(['11', '12', '19']);
+  const tableNumber = page.locator('.cm-lineNumbers .cm-gutterElement', { hasText: /^12$/ });
+  await expect(tableNumber).not.toHaveClass(/cm-activeLineGutter/);
+  await page.locator('.md-table td', { hasText: 'a3' }).click();
+  await frames(page, 2);
+  await expect(page.locator('.md-table')).toHaveCount(1);
+  await expect(tableNumber).toHaveClass(/cm-activeLineGutter/);
+});
+
+test('lineNumbers: a document activated after the setting changed shows line numbers', async ({ page, guard }) => {
+  void guard;
+  await gotoHarness(page);
+  await page.evaluate((t) => window.__harness.load('a', t), numberedLines(3));
+  await page.evaluate(() => window.__harness.load('b', '# B\n'));
+  await settings(page, { lineNumbers: 'absolute' });
+  await page.evaluate(() => window.__harness.activate('a'));
+  await frames(page, 2);
+  expect((await gutterTexts(page)).slice(0, 3)).toEqual(['1', '2', '3']);
+});

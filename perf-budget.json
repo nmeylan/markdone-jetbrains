@@ -25,6 +25,10 @@
       "unit": "ms",
       "budget": 16
     },
+    "keystrokeProcessingRelativeLineNumbers5000LinesMs": {
+      "unit": "ms",
+      "budget": 16
+    },
     "keystrokeToFrame5000LinesMs": {
       "unit": "ms",
       "budget": 33

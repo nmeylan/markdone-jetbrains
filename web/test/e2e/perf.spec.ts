@@ -79,14 +79,14 @@ async function typing(page: Page, text: string, at: number, ready?: () => Promis
 }
 
 /*
- * `count` keystrokes into the focused element of document `t`:
+ * `count` keystrokes into the focused element of document `t`, typed text or `key` (a caret move):
  * - processing: keydown (event.timeStamp, capture listener) -> view update with the doc change
- *   done (DOM updated);
+ *   (or the selection change for `key`) done (DOM updated);
  * - toFrame: keydown -> next requestAnimationFrame callback.
  */
-async function keystrokes(page: Page, count: number): Promise<Typing> {
-  await page.evaluate(() => {
-    window.__harness.recordViewUpdates();
+async function keystrokes(page: Page, count: number, key?: string): Promise<Typing> {
+  await page.evaluate((selection) => {
+    window.__harness.recordViewUpdates(selection);
     const w = window as unknown as { __keys: { t0: number; frame?: number }[]; __long: number[] };
     w.__keys = [];
     w.__long = [];
@@ -102,9 +102,9 @@ async function keystrokes(page: Page, count: number): Promise<Typing> {
       },
       true,
     );
-  });
+  }, key !== undefined);
   for (let i = 0; i < count; i++) {
-    await page.keyboard.press(i % 10 === 9 ? 'Space' : 'KeyA');
+    await page.keyboard.press(key ?? (i % 10 === 9 ? 'Space' : 'KeyA'));
     await frames(page, 2);
   }
   const { keys, updates, long } = await page.evaluate(() => ({
@@ -119,9 +119,11 @@ async function keystrokes(page: Page, count: number): Promise<Typing> {
     expect(update, `view update for keystroke ${i}`).toBeDefined();
     return (update ?? NaN) - k.t0;
   });
-  expect(await page.evaluate(() => window.__harness.docText('t')?.includes('aaaaaaaaa'))).toBe(true);
-  await page.evaluate(() => window.__harness.settled());
-  expect(await page.evaluate(() => window.__harness.docText('t') === window.__harness.hostText('t'))).toBe(true);
+  if (key === undefined) {
+    expect(await page.evaluate(() => window.__harness.docText('t')?.includes('aaaaaaaaa'))).toBe(true);
+    await page.evaluate(() => window.__harness.settled());
+    expect(await page.evaluate(() => window.__harness.docText('t') === window.__harness.hostText('t'))).toBe(true);
+  }
   expect(await page.evaluate(() => window.__harness.viewportNodes()), 'viewport decorated after typing').toBeGreaterThan(0);
   return { processing: stats(processing), toFrame: stats(keys.map((k) => k.frame - k.t0)), longTasks: long.length };
 }
@@ -142,6 +144,27 @@ test('typing latency: medium.md (5 000 lines, middle) and huge.md (end)', async 
     webTypingMedianMediumMs: m.toFrame.median,
     webTypingLongTasksHugeEnd: h.longTasks,
   });
+});
+
+// Relative line numbers redraw the gutter on each caret line change.
+test('caret moves with relative line numbers: medium.md (5 000 lines, middle)', async ({ page, guard }) => {
+  void guard;
+  test.setTimeout(120_000);
+  const medium = readCorpus('medium.md');
+  const middle = medium.indexOf('\n\n', Math.floor(medium.length / 2)) + 2;
+  await gotoHarness(page);
+  await page.evaluate(() => window.__harness.send({ type: 'settings', remoteImages: false, math: true, mermaid: true, highlight: true, softBreaks: true, drawio: true, drawioPattern: 'drawio:{path}#{page}', html: true, style: 'default', doubleClickEdit: false, formatPalette: true, tableCellPopup: true, notesList: true, noteRanges: true, vim: false, colorTheme: 'ide', lineNumbers: 'relative', vimrc: [] }));
+  await openDoc(page, 't', medium);
+  await page.evaluate((p) => {
+    window.__harness.scrollTo(p);
+    window.__harness.edit({ kind: 'cursor', from: p });
+  }, middle);
+  await frames(page, 2);
+  await page.evaluate(() => window.__harness.forceViewport());
+  await expect(page.locator('.cm-lineNumbers')).toHaveCount(1);
+  const moves = await keystrokes(page, 30, 'ArrowDown');
+  console.log(`caret moves with relative line numbers ${JSON.stringify(moves)}`);
+  mergeReport('perf.json', { keystrokeProcessingRelativeLineNumbers5000LinesMs: moves.processing.p95 });
 });
 
 /** Row `r` of the 6-column benchmark table. */

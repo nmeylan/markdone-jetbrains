@@ -64,6 +64,8 @@
     --md-border: #d1d9e0;
     --md-link: #0969da;
     --md-marker: #6e7781;
+    --md-line-number: #8c959f;
+    --md-line-number-caret: #57606a;
     --md-error: #cf222e;
     --md-note-range-background: #fff8c5;
     /* Code highlighting (hljs-* classes). */
@@ -95,6 +97,8 @@
     --md-border: #292e42;
     --md-link: #7aa2f7;
     --md-marker: #565f89;
+    --md-line-number: #3b4261;
+    --md-line-number-caret: #737aa2;
     --md-error: #f7768e;
     --md-note-range-background: #2b2f45;
     --md-code-keyword: #bb9af7;
@@ -207,6 +211,8 @@
     --md-border: var(--tn-bg-highlight);
     --md-link: var(--tn-magenta);
     --md-marker: var(--tn-comment);
+    --md-line-number: var(--tn-comment);
+    --md-line-number-caret: var(--tn-fg);
     --md-error: var(--tn-red1);
     --md-note-range-background: var(--tn-bg-highlight);
     --md-code-keyword: var(--tn-magenta);

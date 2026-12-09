@@ -27,6 +27,11 @@ export const editorTheme = EditorView.theme({
   // CodeMirror sets the line padding: the space above headings goes through a variable.
   '.cm-line.md-h': { paddingTop: 'var(--md-heading-space, 0px)' },
   '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--md-caret)' },
+  // Line numbers: the gutter and the text are centred together when the text has a max width.
+  '.cm-gutters': { backgroundColor: 'var(--md-bg)', border: 'none', color: 'var(--md-line-number)' },
+  '.cm-activeLineGutter': { backgroundColor: 'transparent', color: 'var(--md-line-number-caret)' },
+  '&.md-line-numbers .cm-gutters': { marginLeft: 'auto' },
+  '&.md-line-numbers .cm-content': { margin: '0 auto 0 0' },
   '.cm-selectionBackground, &.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground': {
     backgroundColor: 'var(--md-selection-bg)',
   },

@@ -19,6 +19,7 @@ import { EditMode } from './edit-mode';
 import { formatPalette, formatPaletteToggled, setFormatPaletteEnabled } from './format-palette';
 import { runEditorAction, selectionStack } from './intellij-actions';
 import { markdownLanguage } from './language';
+import { lineNumbersExtension, prepareLineNumbers, setLineNumbers } from './line-numbers';
 import { cellPopupHistory, drawioFileChanged, hasTableSelection, livePreview, openCellAtEvent, posAtEvent, refresh, setDarkTheme, setRenderSettings, setTableCellPopupEnabled, tableAtEvent, withCurrentSettings } from './live-preview';
 import { noteSettingsChanged, notes, setNoteSettings } from './notes';
 import { notesPanel } from './notes-panel';
@@ -266,6 +267,7 @@ const extensions: Extension = [
   markdownLanguage.extension,
   livePreview((command) => controller.command(command)),
   editorTheme,
+  lineNumbersExtension,
   EditorView.lineWrapping,
   pageEvents,
   formatPalette,
@@ -286,7 +288,7 @@ const port: ViewPort = {
   setState(state) {
     // A look-change restore belongs to the old state; a state built with older render settings is rebuilt first.
     lookRestore = null;
-    view.setState(editMode.prepare(withCurrentSettings(state)));
+    view.setState(prepareLineNumbers(editMode.prepare(withCurrentSettings(state))));
   },
   dispatch: (spec) => view.dispatch(spec),
   scrollSnapshot: () => ({ effect: view.scrollSnapshot(), pos: view.lineBlockAtHeight(view.scrollDOM.getBoundingClientRect().top - view.documentTop).from }),
@@ -460,6 +462,7 @@ let renderSettingsChanged = false;
 function applySettings(msg: Extract<IdeMessage, { type: 'settings' }>): void {
   renderSettingsChanged = setRenderSettings(msg) || renderSettingsChanged;
   editMode.apply(msg);
+  setLineNumbers(view, msg.lineNumbers);
   if (setFormatPaletteEnabled(msg.formatPalette)) view.dispatch({ effects: formatPaletteToggled.of(null) });
   setTableCellPopupEnabled(msg.tableCellPopup);
   if (setNoteSettings(msg.notesList, msg.noteRanges)) {

@@ -162,6 +162,8 @@ object CssVariableCatalog {
         CssVariable("--md-border", "Border color", colors, color, "#d1d9e0", "#292e42", "var(--tn-bg-highlight)"),
         CssVariable("--md-link", "Link color", colors, color, "#0969da", "#7aa2f7", "var(--tn-magenta)"),
         CssVariable("--md-marker", "Markup marker color", colors, color, "#6e7781", "#565f89", "var(--tn-comment)"),
+        CssVariable("--md-line-number", "Line number color", colors, color, "#8c959f", "#3b4261", "var(--tn-comment)"),
+        CssVariable("--md-line-number-caret", "Caret line number color", colors, color, "#57606a", "#737aa2", "var(--tn-fg)"),
         CssVariable("--md-error", "Error color", colors, color, "#cf222e", "#f7768e", "var(--tn-red1)"),
         CssVariable("--md-note-range-background", "Note range background", colors, color, "#fff8c5", "#2b2f45", "var(--tn-bg-highlight)"),
         CssVariable("--md-code-keyword", "Code keyword color", code, color, "#cf222e", "#bb9af7", "var(--tn-magenta)"),

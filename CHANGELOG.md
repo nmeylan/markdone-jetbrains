@@ -2,6 +2,7 @@
 
 ## 1.0.9
 - Edit mode: new setting "Line numbers" (Off, Absolute, Relative to the caret line).
+- Edit mode: the line numbers show next to the text, with the caret line number in its own color.
 
 ## 1.0.7
 
