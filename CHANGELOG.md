@@ -4,6 +4,8 @@
 - Edit mode: new setting "Line numbers" (Off, Absolute, Relative to the caret line).
 - Edit mode: the line numbers show next to the text, with the caret line number in its own color.
 
+## 1.0.8
+- Fix virtual rendering with large table
 ## 1.0.7
 
 - Edit mode: the table cell popup opens as wide as the cell and can be resized with the handle at its
