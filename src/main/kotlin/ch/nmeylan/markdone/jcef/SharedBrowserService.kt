@@ -43,6 +43,7 @@ import com.intellij.openapi.vfs.newvfs.events.VFileCreateEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileDeleteEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
 import com.intellij.ui.JBColor
+import com.intellij.util.concurrency.AppExecutorUtil
 import ch.nmeylan.markdone.actions.PageSelection
 import ch.nmeylan.markdone.actions.PageTable
 import ch.nmeylan.markdone.actions.TableActions
@@ -66,6 +67,7 @@ import java.nio.file.Path
 import java.security.SecureRandom
 import java.util.HexFormat
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 
 /**
  * The browsers of the Edit views. One page hosts many documents: one browser is
@@ -78,6 +80,13 @@ class SharedBrowserService : Disposable {
     // Test seams: the default values are the JCEF browser and the EDT.
     internal var factory: PageFactory = JcefPage.FACTORY
     internal var runOnEdt: (() -> Unit) -> Unit = { ApplicationManager.getApplication().invokeLater(it, ModalityState.nonModal()) }
+    internal var runAfterSecondBrowserWait: (() -> Unit) -> Unit = { task ->
+        AppExecutorUtil.getAppScheduledExecutorService().schedule(
+            { ApplicationManager.getApplication().invokeLater(task, ModalityState.nonModal()) },
+            SECOND_BROWSER_WAIT_MS,
+            TimeUnit.MILLISECONDS,
+        )
+    }
     internal var syncScheduler: DocumentSync.Scheduler = DocumentSync.Scheduler.EDT
     internal var remoteImagesSetting: () -> Boolean = { MdSettings.getInstance().remoteImages }
     internal var projectTrusted: (Project) -> Boolean = { TrustedProjects.isProjectTrusted(it) }
@@ -103,6 +112,9 @@ class SharedBrowserService : Disposable {
     internal class DocRef(val docId: String, val document: Document, val source: AssetRequestHandler.DocSource) {
         val editors = LinkedHashSet<WebEditor>()
 
+        // The last `viewport` of this document from any page: a page that shows it for the first time starts there.
+        var place: WebEditor.Place? = null
+
         // Read once: a settings change applies to documents opened afterwards.
         val pathsFromProjectRoot = MdSettings.getInstance().pathsFromProjectRoot
     }
@@ -120,6 +132,9 @@ class SharedBrowserService : Disposable {
 
         // The last `viewport` per docId of this page load (protocol 2.4); a flush of the hosted editor removes its entry.
         val viewports = HashMap<String, WebEditor.Place>()
+
+        // Documents that this page load has shown: the page restores their scroll position itself.
+        val activated = HashSet<String>()
 
         // The last `editorFocus` of this page load (protocol 2.12); false until the page reports one.
         var editorFocused = false
@@ -230,10 +245,31 @@ class SharedBrowserService : Disposable {
             return
         }
         runOnEdt {
-            if (!unavailable && editor in visible && sessions.none { it.host === editor } && docs[editor.document] === doc) {
-                show(freeSession() ?: newSession(), editor, doc)
+            if (!isWaiting(editor, doc)) return@runOnEdt
+            val free = freeSession()
+            if (free != null) {
+                show(free, editor, doc)
+                return@runOnEdt
+            }
+            // Some IDE versions hide the old tab after this EDT event: its browser comes with [hidden].
+            runAfterSecondBrowserWait { if (isWaiting(editor, doc)) show(freeSession() ?: newSession(), editor, doc) }
+        }
+    }
+
+    /** Whether [editor] is on screen with [doc] and still waits for a browser. */
+    private fun isWaiting(editor: WebEditor, doc: DocRef): Boolean =
+        !unavailable && editor in visible && sessions.none { it.host === editor } && docs[editor.document] === doc
+
+    /** Moves [session]'s browser to a visible view that waits for one; false when no view waits. */
+    private fun giveToWaitingView(session: Session): Boolean {
+        for (candidate in visible) {
+            val doc = docs[candidate.document] ?: continue
+            if (isWaiting(candidate, doc)) {
+                show(session, candidate, doc)
+                return true
             }
         }
+        return false
     }
 
     private fun freeSession(): Session? = sessions.firstOrNull { s -> s.host.let { it == null || it !in visible } }
@@ -267,6 +303,7 @@ class SharedBrowserService : Disposable {
     fun hidden(editor: WebEditor) {
         if (!visible.remove(editor)) return
         val session = sessions.firstOrNull { it.host === editor } ?: return
+        if (giveToWaitingView(session)) return
         if (session === sessions.first()) return
         // Later: in a tab switch the next view can be shown after this one is hidden.
         runOnEdt { if (session in sessions && session.host.let { it == null || it !in visible }) flushThenRelease(session) }
@@ -331,6 +368,7 @@ class SharedBrowserService : Disposable {
                 if (session.syncs[doc.docId] === sync) {
                     session.syncs.remove(doc.docId)
                     session.viewports.remove(doc.docId)
+                    session.activated.remove(doc.docId)
                     session.sources.remove(doc.docId)
                     session.drawioServed.forget(doc.docId)
                     sync.close()
@@ -504,7 +542,11 @@ class SharedBrowserService : Disposable {
             is PageMessage.PathsExist -> answerPathsExist(session, doc, message)
             is PageMessage.CommitsExist -> answerCommitsExist(session, doc, message)
             is PageMessage.GotoSource -> editorOf(session, doc)?.owner?.gotoSource(message.pos)
-            is PageMessage.Viewport -> session.viewports[doc.docId] = WebEditor.Place(message.top, message.anchor, message.head)
+            is PageMessage.Viewport -> {
+                val place = WebEditor.Place(message.top, message.anchor, message.head)
+                session.viewports[doc.docId] = place
+                doc.place = place
+            }
             is PageMessage.EditorFocus -> session.editorFocused = message.focused
             is PageMessage.CopyText -> CopyPasteManager.getInstance().setContents(StringSelection(message.text))
         }
@@ -693,6 +735,7 @@ class SharedBrowserService : Disposable {
     private fun onReady(session: Session) {
         // A second `ready` means the page loaded again: it has no document state.
         session.viewports.clear()
+        session.activated.clear()
         session.editorFocused = false
         if (session.ready) session.syncs.values.toList().forEach { it.pageGone() }
         session.ready = true
@@ -723,8 +766,11 @@ class SharedBrowserService : Disposable {
     private fun sendActivate(session: Session, docId: String) {
         // Source → Edit (protocol 2.4): the text editor's first visible line and selection, once.
         val editor = session.host?.takeIf { it.document === byId[docId]?.document }
-        val place = editor?.sourcePlace
+        val sourcePlace = editor?.sourcePlace
         editor?.sourcePlace = null
+        // A page that has not shown this document yet starts at its last place in another page.
+        val place = sourcePlace ?: byId[docId]?.place?.takeIf { docId !in session.activated }
+        session.activated += docId
         // The page gets the pending Source edits first, so the offsets refer to its text.
         if (place != null) session.syncs[docId]?.sendChanges()
         session.view.send(JsonObject().apply {
@@ -943,6 +989,9 @@ class SharedBrowserService : Disposable {
         /** `ActionGroup` of the Edit-mode context menu (plugin.xml). */
         const val CONTEXT_MENU_GROUP = "markdone.EditContextMenu"
         private const val MAX_CRASHES_PER_MINUTE = 3
+
+        /** How long a shown Edit view waits for the browser of a view that is being hidden before it gets a second one. */
+        private const val SECOND_BROWSER_WAIT_MS = 200L
         private val LOG = logger<SharedBrowserService>()
         private val EXTERNAL_SCHEMES = setOf("http", "https", "mailto")
         private val random = SecureRandom()

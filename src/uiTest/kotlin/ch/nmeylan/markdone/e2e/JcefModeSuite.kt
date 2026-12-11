@@ -93,6 +93,9 @@ abstract class JcefModeSuite(private val mode: String, private val outOfProcess:
             "medium.md" to "m5/wheel.md",
             "medium.md" to "m5/sync.md",
             "small.md" to "m5/title.md",
+            // t28k.
+            "medium.md" to "m5/tab-away.md",
+            "small.md" to "m5/tab-other.md",
         )
         for (dir in listOf("styles", "readmes")) {
             for (f in E2e.corpus.resolve(dir).listDirectoryEntries("*.md")) IdeSession.copy(project, "$dir/${f.name}" to "$dir/${f.name}")
@@ -1812,6 +1815,30 @@ abstract class JcefModeSuite(private val mode: String, private val outOfProcess:
                 .map { it.jsonPrimitive.content }.takeIf { it.isNotEmpty() }
         }
         assertEquals("commit links in the page", listOf(hash), links)
+    }
+
+    /**
+     * t28k: a switch to another Markdown tab in Edit mode and back keeps the first visible line of the
+     * page (±1), with one page for both tabs.
+     */
+    @Test
+    fun t28k_tabSwitchKeepsFirstLine() {
+        val s = session
+        val file = "m5/tab-away.md"
+        s.ensureEdit(file)
+        val line = 600
+        s.cdp.eval(
+            "(async () => { const v = $VIEW_JS; const from = v.state.doc.line($line).from; " +
+                "for (let i = 0; i < 5; i++) { v.dispatch({ effects: v.constructor.scrollIntoView(from, { y: 'start', yMargin: 0 }) }); await new Promise((r) => requestAnimationFrame(r)); } return true; })()",
+        )
+        val before = settled { pageTopLine().toDouble() }.toInt()
+        s.ensureEdit("m5/tab-other.md")
+        s.ensureEdit(file)
+        val after = settled { pageTopLine().toDouble() }.toInt()
+        val pages = s.cdp.targets().count { (type, url) -> type == "page" && url.startsWith("https://markdone.local/app/") }
+        log("$file tab switch and back: first line $before (asked $line), after $after, pages $pages")
+        assertTrue("first visible line after the switch back $after, before $before (±1)", abs(after - before) <= 1)
+        assertEquals("one page for both tabs", 1, pages)
     }
 
     /** Text and tab color (RGB, null for none) of the tabs of the current editor window. */

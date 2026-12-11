@@ -642,6 +642,7 @@ class MdEditorTest : BasePlatformTestCase() {
     private fun newService() = SharedBrowserService().apply {
         factory = this@MdEditorTest.factory
         runOnEdt = { it() }
+        runAfterSecondBrowserWait = { it() }
         loadCss = NO_CSS
         remoteImagesSetting = { false }
         syncScheduler = FakeScheduler()

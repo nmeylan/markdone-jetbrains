@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.10.0
+- Edit mode: switching between Markdown tabs keeps the scroll position, and the switch is faster.
+
 ## 1.0.9
 - Edit mode: new setting "Line numbers" (Off, Absolute, Relative to the caret line).
 - Edit mode: the line numbers show next to the text, with the caret line number in its own color.

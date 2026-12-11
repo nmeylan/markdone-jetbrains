@@ -26,6 +26,7 @@ class SharedBrowserServiceTest : BasePlatformTestCase() {
         service = SharedBrowserService().apply {
             factory = this@SharedBrowserServiceTest.factory
             runOnEdt = { it() }
+            runAfterSecondBrowserWait = { it() }
             loadCss = NO_CSS
             remoteImagesSetting = { false }
             projectTrusted = { true }
@@ -318,16 +319,24 @@ class SharedBrowserServiceTest : BasePlatformTestCase() {
     /** Tasks that [SharedBrowserService.runOnEdt] posts, run when the test wants (end of the EDT event). */
     private val edt = mutableListOf<() -> Unit>()
 
+    /** Tasks that [SharedBrowserService.runAfterSecondBrowserWait] posts, run when the test wants (wait over). */
+    private val secondBrowserWaits = mutableListOf<() -> Unit>()
+
     private fun queueEdt() {
         service.runOnEdt = { edt += it }
+        service.runAfterSecondBrowserWait = { secondBrowserWaits += it }
+    }
+
+    private fun endSecondBrowserWait() {
+        while (secondBrowserWaits.isNotEmpty()) secondBrowserWaits.removeAt(0)()
     }
 
     private fun runEdt() {
         while (edt.isNotEmpty()) edt.removeAt(0)()
     }
 
-    /** A tab switch between two Edit tabs reuses the one browser, in both event orders. */
-    fun testTabSwitchReusesTheBrowserInBothEventOrders() {
+    /** A tab switch between two Edit tabs reuses the one browser, in every event order. */
+    fun testTabSwitchReusesTheBrowserInEveryEventOrder() {
         queueEdt()
         val a = editor("a.md")
         val b = editor("b.md")
@@ -339,16 +348,26 @@ class SharedBrowserServiceTest : BasePlatformTestCase() {
         page.opened(idA, a)
         runEdt()
         var (from, to) = a to b
-        for (i in 0 until 6) {
-            if (i % 2 == 0) {
+        for (i in 0 until 9) {
+            when (i % 3) {
                 // New view shown before the old one is hidden (the order seen in L5).
-                to.onShown()
-                from.onHidden()
-            } else {
-                from.onHidden()
-                to.onShown()
+                0 -> {
+                    to.onShown()
+                    from.onHidden()
+                }
+                1 -> {
+                    from.onHidden()
+                    to.onShown()
+                }
+                // The old view hidden only after the EDT event of the show (RustRover 2026.3).
+                else -> {
+                    to.onShown()
+                    runEdt()
+                    from.onHidden()
+                }
             }
             runEdt()
+            endSecondBrowserWait()
             assertEquals("switch $i", 1, factory.pages.size)
             assertSame("switch $i", to.component, page.component.parent)
             assertEquals(1, service.sessions.size)
@@ -364,6 +383,8 @@ class SharedBrowserServiceTest : BasePlatformTestCase() {
         b.onShown()
         assertEquals("Decided at the end of the EDT event", 1, factory.pages.size)
         runEdt()
+        assertEquals("Waits for a view to be hidden", 1, factory.pages.size)
+        endSecondBrowserWait()
         assertEquals(2, factory.pages.size)
         assertSame(b.component, factory.pages[1].component.parent)
     }
@@ -686,6 +707,35 @@ class SharedBrowserServiceTest : BasePlatformTestCase() {
         second.flushReply(idB, listOf(ch.nmeylan.markdone.sync.TextPatch(0, 0, "x")))
         assertEquals("x# b.md\n", b.document.text)
         assertTrue(second.disposed)
+    }
+
+    /** A page that shows a document for the first time starts at the last place of another page; later activations do not. */
+    fun testNewPageStartsAtTheLastViewportOfTheDocument() {
+        val a = editor("a.md")
+        val b = editor("b.md")
+        a.onShown()
+        b.onShown()
+        val second = factory.pages[1]
+        second.ready()
+        val idB = second.lastDocId()
+        second.opened(idB, b)
+        second.deliver(PageMessage.Viewport(idB, 5, 7, 3))
+        second.sent.clear()
+        b.onHidden()
+        second.flushReply(idB)
+        assertTrue(second.disposed)
+        b.onShown()
+        val third = factory.pages[2]
+        third.ready()
+        third.opened(idB, b)
+        val activate = third.sent.last { it["type"].asString == "activate" }
+        assertEquals(5, activate["top"].asInt)
+        assertEquals(7 to 3, activate["selection"].asJsonObject.let { it["anchor"].asInt to it["head"].asInt })
+        third.sent.clear()
+        b.onHidden()
+        b.onShown()
+        val again = third.sent.last { it["type"].asString == "activate" }
+        assertFalse("The page keeps its own place", again.has("top"))
     }
 
     /** A save asks the page for its edits; when they change the document, it is saved again. */
